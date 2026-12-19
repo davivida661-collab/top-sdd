@@ -5,6 +5,7 @@ const call = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
 
 contextBridge.exposeInMainWorld('api', {
   estado: call('estado'),
+  salvarChaveApi: call('salvarChaveApi'),
   enviarCodigo: call('enviarCodigo'),
   entrar: call('entrar'),
   senha: call('senha'),

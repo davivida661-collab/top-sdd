@@ -33,7 +33,13 @@
     <h1>Entrar no <span class="neon">Telegram</span></h1>
     <p class="sub">Depois do login é tudo automático: o canal privado <b>TOP-SDD</b> é criado na sua conta e a unidade é montada.</p>
     <div class="aviso beta">⚠️ <b>Versão de testes.</b> O TOP-SDD ainda está sendo testado: use só com arquivos que você tem cópia em outro lugar. Nada de colocar aqui seus únicos arquivos pessoais ou importantes por enquanto.</div>
-    <p class="erro-inline oculto" id="semChave">Esta cópia do TOP-SDD está incompleta (sem a chave do app). Grave a sua chave com <b>node build/definir-chave.js</b> ou baixe uma versão completa.</p>
+    <div class="cartao oculto" id="semChave">
+      <h2>Chave do app do Telegram</h2>
+      <p class="dica">Falta só a sua chave gratuita: entre em <b>my.telegram.org</b> com seu número, abra <b>API development tools</b>, crie um app (qualquer nome) e copie o <b>api_id</b> e o <b>api_hash</b> para cá. Fica salvo só neste PC.</p>
+      <label>api_id<input id="apiId" inputmode="numeric" placeholder="1234567" autocomplete="off"></label>
+      <label>api_hash<input id="apiHash" placeholder="0123456789abcdef0123456789abcdef" autocomplete="off"></label>
+      <div class="acoes"><button class="prim" id="btSalvarChave">Salvar chave e gerar QR Code</button></div>
+    </div>
     <div class="cartao oculto" id="passoReconectando">
       <h2>Entrando na sua conta...</h2>
       <p class="dica" id="dicaReconectando">Usando o login salvo. Não precisa escanear de novo.</p>

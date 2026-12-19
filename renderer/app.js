@@ -5,6 +5,12 @@ let estado = null;
 let telaAtual = 'unidade';
 let aba = 'qr';
 let qrPedido = false;
+document.addEventListener('DOMContentLoaded', () => {
+  $('btSalvarChave').onclick = async (e) => {
+    const ok = await chamar(e.target, 'salvarChaveApi', $('apiId').value.trim(), $('apiHash').value.trim());
+    if (ok) { qrPedido = false; toast('Chave salva. Gerando QR Code...'); render(await api.estado().then((r) => r.data)); }
+  };
+});
 
 const fmt = (b) => {
   if (!b) return '0 B';

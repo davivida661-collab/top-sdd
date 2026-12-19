@@ -266,6 +266,17 @@ function traduz(e) {
 }
 
 ipcMain.handle('estado', wrap(async () => engine.state()));
+ipcMain.handle('salvarChaveApi', wrap((apiId, apiHash) => {
+  apiId = String(apiId || '').trim(); apiHash = String(apiHash || '').trim();
+  if (!/^\d{3,12}$/.test(apiId)) throw new Error('api_id inválido: são só números, copie de my.telegram.org.');
+  if (!/^[a-f0-9]{32}$/i.test(apiHash)) throw new Error('api_hash inválido: são 32 letras/números, copie de my.telegram.org.');
+  config.apiId = apiId; config.apiHash = apiHash;
+  engine.config.apiId = apiId; engine.config.apiHash = apiHash;
+  saveConfig(config);
+  engine.log('Chave do app salva neste PC.');
+  engine._emit();
+  return true;
+}));
 ipcMain.handle('enviarCodigo', wrap((phone) => engine.sendCode(phone)));
 ipcMain.handle('entrar', wrap((code) => engine.signIn(code)));
 ipcMain.handle('senha', wrap((pw) => engine.checkPassword(pw)));
