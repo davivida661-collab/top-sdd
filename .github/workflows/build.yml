@@ -75,10 +75,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.1
-          name: TOP-SDD 1.0.1
+          tag_name: v1.0.2
+          name: TOP-SDD 1.0.2
           body: |
-            TOP-SDD 1.0.1 — Telegram como HD gigante no Windows.
+            TOP-SDD 1.0.2 — Telegram como HD gigante no Windows.
 
             - Unidade de 1 EB no Explorador
             - Lixeira recuperável e versões ao substituir arquivos
