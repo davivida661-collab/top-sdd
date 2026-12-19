@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -70,3 +70,21 @@ jobs:
           path: dist/*.exe
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publicar no Releases
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: TOP-SDD 1.0.0
+          body: |
+            TOP-SDD 1.0.0 — Telegram como HD gigante no Windows.
+
+            - Unidade de 1 EB no Explorador
+            - Lixeira recuperável e versões ao substituir arquivos
+            - Biblioteca ∞: busca, favoritos, categorias e pastas inteligentes
+            - Velocidade Turbo/Máximo e partes de 3,9 GB para Premium
+            - Login por QR Code e sincronização entre PCs
+
+            Baixe o instalador ou a versão portátil abaixo.
+          files: dist/*.exe
