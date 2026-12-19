@@ -9,6 +9,8 @@ const { winfspInstalled } = require('./src/mount');
 
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+// GPUs/drivers problemáticos deixavam a janela invisível em alguns PCs: sem aceleração, abre sempre.
+app.disableHardwareAcceleration();
 
 // Versão portátil: guarda tudo ao lado do .exe.
 // Migração TeleDisco -> TOP-SDD: reaproveita login, índice e chave do app antigo.
@@ -54,6 +56,9 @@ function registrar(line) {
   } catch {}
   try { fs.appendFileSync(arqRegistro, line + '\r\n'); } catch {}
 }
+
+process.on('uncaughtException', (e) => { registrar('ERRO FATAL: ' + (e && e.stack || e)); try { dialog.showErrorBox('TOP-SDD', 'Erro ao abrir: ' + (e && e.message || e) + '\nDetalhes em dados\\registro.log'); } catch {} });
+process.on('unhandledRejection', (e) => { registrar('ERRO: ' + (e && e.stack || e)); });
 
 function chaveLocal() {
   const p = path.join(dataDir, 'chave-local.bin');
@@ -123,7 +128,7 @@ function send(ch, data) { if (win && !win.isDestroyed()) win.webContents.send(ch
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1180, height: 760, minWidth: 760, minHeight: 540,
+    width: 1180, height: 760, minWidth: 760, minHeight: 540, center: true,
     backgroundColor: '#070b12',
     title: 'TOP-SDD',
     icon: iconPath,
@@ -132,6 +137,10 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  if (!process.argv.includes('--oculto')) {
+    win.once('ready-to-show', () => { win.show(); win.focus(); });
+    setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) { win.show(); win.focus(); } }, 3000);
+  }
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   if ((process.env.TOP_SDD_SHOT || process.env.TELEDISCO_SHOT) && !app.isPackaged) { // teste: salva print da janela e fecha
@@ -219,8 +228,10 @@ app.whenReady().then(async () => {
   // depois de qualquer login (QR, telefone ou reconexão) monta a unidade sozinho
   engine.onLoggedIn = () => { if (config.autoMount !== false) doMount().then(() => engine.refreshLetters()).catch(() => {}); };
   createWindow();
-  tray = new Tray(nativeImage.createFromPath(iconPath));
-  tray.on('click', () => { win.show(); win.focus(); });
+  try {
+    tray = new Tray(nativeImage.createFromPath(iconPath));
+    tray.on('click', () => { win.show(); win.focus(); });
+  } catch (e) { registrar('Bandeja não criada: ' + e.message); tray = null; }
   updateTray(engine.state());
   engine.refreshLetters();
 
@@ -231,7 +242,7 @@ app.whenReady().then(async () => {
   engine.refreshLetters();
 });
 
-app.on('second-instance', () => { if (win) { win.show(); win.focus(); } });
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 app.on('before-quit', (e) => { if (!quitting) { e.preventDefault(); quitApp(); } });
 
 // ---------- IPC (só invoke; o renderer não tem Node) ----------
