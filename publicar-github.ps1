@@ -30,7 +30,7 @@ if ($proibidos) { "PARADO: arquivo sensível no commit: $proibidos"; exit 1 }
 git diff --cached --quiet
 if ($LASTEXITCODE -ne 0) { git commit -q -m "TOP-SDD $Versao" -m "Envio direto sem cache no disco C:, limpeza do cache antigo, criptografia opcional dos arquivos, agenda de sincronização, tamanho e pasta do cache escolhíveis, login salvo mais robusto e aviso de versão beta." }
 
-$desc = "Transforme o Telegram em um HD ilimitado no Windows: unidade no Explorador, login por QR Code, pastas que viram canais privados, sincronização e vários PCs. Grátis e em português. Criado por Xerife Tech."
+$desc = "TOP-SDD — Telegram como HD gigante no Windows: unidade de 1 EB no Explorador, lixeira, versões, Biblioteca ∞, pastas inteligentes, login por QR Code e sincronização entre PCs."
 $existe = gh repo view "$login/$Repo" --json name 2>$null
 if (-not $existe) {
     gh repo create "$login/$Repo" --public --source . --remote origin --description $desc
@@ -75,7 +75,6 @@ Windows 10 e 11 (64 bits). Login por **QR Code** ou telefone, e o login fica sal
 
 Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações › Executar assim mesmo** (o programa não tem assinatura digital paga).
 
-Baseado no Xerife TeleDisco, criado por **Xerife Tech**
 "@
 $tag = "v$Versao"
 gh release view $tag --repo "$login/$Repo" 2>$null | Out-Null

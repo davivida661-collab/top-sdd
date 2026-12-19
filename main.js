@@ -305,7 +305,6 @@ ipcMain.handle('exportarCatalogo', wrap(async (formato) => {
   return r.filePath;
 }));
 ipcMain.handle('sair', wrap(async () => { await engine.logout(); }));
-ipcMain.handle('abrirLink', wrap(() => shell.openExternal('https://t.me/xerifetech')));
 ipcMain.handle('abrirDados', wrap(() => shell.openPath(dataDir)));
 ipcMain.handle('opcoes', wrap(() => ({
   autoMount: config.autoMount !== false,

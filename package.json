@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "TOP-SDD - use o Telegram como uma unidade de disco gigante no Windows, com lixeira, versões, biblioteca e pastas inteligentes",
   "main": "main.js",
-  "author": "Davi (baseado no Xerife TeleDisco, criado por Xerife Tech)",
+  "author": "Davi",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -15,7 +15,7 @@
   "build": {
     "appId": "com.davivida.top-sdd",
     "productName": "TOP-SDD",
-    "copyright": "TOP-SDD - baseado no Xerife TeleDisco, criado por Xerife Tech",
+    "copyright": "TOP-SDD",
     "files": [
       "main.js",
       "preload.js",

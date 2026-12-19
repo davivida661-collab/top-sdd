@@ -132,7 +132,6 @@ document.querySelectorAll('.nav').forEach((b) => b.addEventListener('click', asy
   if (estado) render(estado);
 }));
 
-$('lnkTg').onclick = (e) => { e.preventDefault(); api.abrirLink('tg'); };
 function normalizaTelefone(p) {
   let s = String(p || '').trim();
   const temMais = s.startsWith('+') || s.startsWith('00');

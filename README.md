@@ -14,11 +14,11 @@ Uma letra de unidade no Explorador de Arquivos, com tudo guardado em canais priv
 
 > [!WARNING]
 > ### Versão em testes: não use como único backup
-> O TOP-SDD é baseado no Xerife TeleDisco e continua em evolução. Teste primeiro com cópias. O Telegram não é um serviço de backup e pode aplicar limites, esperas e regras próprias: **"infinito" significa sem um teto artificial do programa, não uma garantia do Telegram.** Mantenha cópia do que é insubstituível em outro lugar.
+> O TOP-SDD continua em evolução. Teste primeiro com cópias. O Telegram não é um serviço de backup e pode aplicar limites, esperas e regras próprias: **"infinito" significa sem um teto artificial do programa, não uma garantia do Telegram.** Mantenha cópia do que é insubstituível em outro lugar.
 
 ## O que mudou no TOP-SDD
 
-O projeto foi renomeado de **xerife-teledisco** para **top-sdd**, mantendo compatibilidade: o canal privado antigo é encontrado e renomeado para **TOP-SDD**, o índice antigo é lido e login/configuração locais são migrados.
+O **top-sdd** mantém compatibilidade com instalações anteriores: o canal privado antigo é encontrado e renomeado para **TOP-SDD**, o índice antigo é lido e login/configuração locais são migrados.
 
 - **Capacidade mostrada 1024x maior:** de 1 PB para **1 EB**.
 - **Arquivos sem limite prático de tamanho total:** partes de 1,9 GB, ou **3,9 GB no Telegram Premium** (opcional).
@@ -91,4 +91,4 @@ Regra importante: nunca use `fs.*Sync` em letras de unidade no processo principa
 
 Cada pessoa usa a própria conta, sem servidor do TOP-SDD no meio e sem telemetria. Segredos ficam cifrados pelo Windows quando possível. Criptografia de arquivos é opcional; sem a senha, arquivos cifrados não são recuperáveis. Respeite os termos do Telegram.
 
-O **TOP-SDD** é baseado no **Xerife TeleDisco**, criado por **Xerife Tech**. Veja o arquivo LICENCA.txt. Usa Electron, GramJS, rclone e WinFsp. Não é afiliado ao Telegram.
+Veja o arquivo LICENCA.txt. Usa Electron, GramJS, rclone e WinFsp. Não é afiliado ao Telegram.
