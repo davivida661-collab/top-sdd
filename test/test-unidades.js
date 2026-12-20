@@ -7,6 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 const { IndexStore } = require('../src/index-store');
 const { DriveServer, CAPACIDADE } = require('../src/webdav');
 const { Engine } = require('../src/engine');
@@ -165,6 +166,34 @@ const pedir = (port, method, p, { headers } = {}) => new Promise((resolve, rejec
     await server.close();
   }
   console.log('OK: WebDAV com nome novo, 1 EB na extra e proteção da pasta-unidade');
+
+  // ---- modo nativo (net use): Digest com usuário top-sdd + token como senha ----
+  const server2 = new DriveServer({ index: idx2, storage, token: 'segredo-teste' });
+  const port2 = await server2.listen(0);
+  try {
+    const md5 = (x) => crypto.createHash('md5').update(x).digest('hex');
+    let r = await pedir(port2, 'PROPFIND', '/', { headers: { Depth: '0' } });
+    assert.strictEqual(r.status, 401, 'sem credencial não entra');
+    r = await pedir(port2, 'PROPFIND', '/', { headers: { Depth: '0', Authorization: 'Bearer segredo-teste' } });
+    assert.strictEqual(r.status, 207, 'rclone continua entrando com Bearer');
+    // desafio Digest -> resposta como o cliente WebDAV do Windows monta
+    const desafio = await new Promise((resolve, reject) => {
+      http.request({ host: '127.0.0.1', port: port2, method: 'PROPFIND', path: '/' }, (res) => { res.resume(); res.on('end', () => resolve(res.headers['www-authenticate'])); }).on('error', reject).end();
+    });
+    const nonce = /nonce="([^"]+)"/.exec([].concat(desafio).join(' '))[1];
+    const ha1 = md5('top-sdd:TOP-SDD:segredo-teste');
+    const ha2 = md5('PROPFIND:/');
+    const resposta = md5(`${ha1}:${nonce}:00000001:abc123:auth:${ha2}`);
+    const digest = `Digest username="top-sdd", realm="TOP-SDD", nonce="${nonce}", uri="/", qop=auth, nc=00000001, cnonce="abc123", response="${resposta}", algorithm=MD5`;
+    r = await pedir(port2, 'PROPFIND', '/', { headers: { Depth: '0', Authorization: digest } });
+    assert.strictEqual(r.status, 207, 'net use entra com Digest (sem prompt de usuário)');
+    const errada = digest.replace(resposta, md5('senha-errada'));
+    r = await pedir(port2, 'PROPFIND', '/', { headers: { Depth: '0', Authorization: errada } });
+    assert.strictEqual(r.status, 401, 'Digest com senha errada não entra');
+  } finally {
+    await server2.close();
+  }
+  console.log('OK: modo nativo autentica com Digest, sem pedir usuário na tela');
 
   console.log('\nTODOS OS TESTES DE UNIDADES PASSARAM');
 })().catch((e) => { console.error('FALHOU:', e); process.exit(1); });

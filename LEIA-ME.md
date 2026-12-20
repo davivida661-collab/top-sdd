@@ -1,4 +1,4 @@
-# TOP-SDD — notas de desenvolvimento (v1.1.0)
+# TOP-SDD — notas de desenvolvimento (v1.1.1)
 
 Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 
@@ -21,6 +21,8 @@ Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 - `publicar-github.ps1` — envia código + Release com os dois .exe (nomes fixos para o link "latest")
 
 ## Histórico
+
+- **1.1.1** (20/12/2026) — **Correção do modo nativo**: sem WinFsp, o `net use` caía num prompt pedindo usuário (erro 1223 ao cancelar), porque o servidor só aceitava Bearer e o cliente WebDAV do Windows não entende Bearer. Agora o servidor também aceita Digest (usuário `top-sdd`, token como senha, nonce assinado) e o `net use` já manda a credencial, sem prompt; saída do comando em UTF-8. Instalação do WinFsp agora eleva de verdade (janela Sim/Não via PowerShell RunAs) e tenta de novo a cada abertura do app, em vez de uma vez para sempre. Teste de Digest em `test/test-unidades.js`.
 
 - **1.1.0** (20/12/2026) — **Várias unidades renomeáveis** (`src/unidades.js`, `meta.unidades` no índice): principal + extras, cada uma com nome (até 32 caracteres, para aparecer inteiro no Explorador) e letra próprios, montadas juntas no login/bandeja. Unidade extra = pasta da raiz + canal privado com o mesmo nome, montada via WebDAV na subpasta; renomear troca Explorador/app/pasta/canal (principal: nome visível; canal principal continua TOP-SDD por dentro para ser encontrado em outro PC); excluir tira só a letra, sem apagar arquivos; pasta existente pode virar unidade; nomes mesclam entre PCs e a letra fica em `config.unidadeLetras` de cada PC. Pasta de unidade é protegida contra apagar/mover para fora da raiz pelo Explorador. Teste: `test/test-unidades.js`.
 

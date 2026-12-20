@@ -33,6 +33,15 @@ const MIME = {
 
 const tagParte = (x) => (x.chat ? `${x.chat.type[0]}${x.chat.id || ''}.${x.msgId}` : x.msgId);
 
+// Modo nativo (net use, sem WinFsp): o cliente WebDAV do Windows não entende
+// "Bearer" e ficava pedindo usuário/senha na tela (erro 1223). Ele entende
+// Digest: o net use recebe usuário "top-sdd" + o token como senha, e aqui a
+// resposta Digest é conferida contra o mesmo token. O rclone continua Bearer.
+const USUARIO_NATIVO = 'top-sdd';
+const REALM_NATIVO = 'TOP-SDD';
+const md5 = (x) => crypto.createHash('md5').update(x).digest('hex');
+const igualSeguro = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+
 class DriveServer {
   /**
    * @param {object} o
@@ -94,11 +103,48 @@ class DriveServer {
     return norm(p);
   }
 
+  _nonce() {
+    const ts = Date.now().toString(36);
+    const mac = crypto.createHmac('sha256', this.token).update(ts).digest('hex').slice(0, 32);
+    return `${ts}.${mac}`;
+  }
+
+  _nonceOk(nonce) {
+    const [ts, mac] = String(nonce || '').split('.');
+    if (!ts || !mac) return false;
+    const idade = Date.now() - parseInt(ts, 36);
+    if (!(idade >= 0 && idade < 2 * 60 * 60 * 1000)) return false;
+    const esperado = crypto.createHmac('sha256', this.token).update(ts).digest('hex').slice(0, 32);
+    return igualSeguro(mac, esperado);
+  }
+
+  _autorizado(req) {
+    const auth = String(req.headers.authorization || '');
+    if (igualSeguro(auth, `Bearer ${this.token}`)) return true;
+    if (/^Basic /i.test(auth)) {
+      const [usuario, ...resto] = Buffer.from(auth.slice(6), 'base64').toString('utf8').split(':');
+      return usuario === USUARIO_NATIVO && igualSeguro(resto.join(':'), this.token);
+    }
+    if (!/^Digest /i.test(auth)) return false;
+    const campos = {};
+    for (const m of auth.slice(7).matchAll(/(\w+)=(?:"([^"]*)"|([^,\s]+))/g)) campos[m[1].toLowerCase()] = m[2] !== undefined ? m[2] : m[3];
+    if (campos.username !== USUARIO_NATIVO || campos.realm !== REALM_NATIVO || !this._nonceOk(campos.nonce)) return false;
+    try {
+      const uriPedida = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      if (decodeURIComponent(campos.uri || '') !== uriPedida) return false;
+    } catch { return false; }
+    const ha1 = md5(`${USUARIO_NATIVO}:${REALM_NATIVO}:${this.token}`);
+    const ha2 = md5(`${req.method}:${campos.uri}`);
+    const esperado = campos.qop
+      ? md5(`${ha1}:${campos.nonce}:${campos.nc}:${campos.cnonce}:${campos.qop}:${ha2}`)
+      : md5(`${ha1}:${campos.nonce}:${ha2}`);
+    return igualSeguro(String(campos.response || '').toLowerCase(), esperado);
+  }
+
   async _handle(req, res) {
-    if (this.token) {
-      const auth = Buffer.from(req.headers.authorization || '');
-      const esperado = Buffer.from(`Bearer ${this.token}`);
-      if (auth.length !== esperado.length || !crypto.timingSafeEqual(auth, esperado)) { res.writeHead(401, { 'WWW-Authenticate': 'Bearer' }); return res.end(); }
+    if (this.token && !this._autorizado(req)) {
+      res.writeHead(401, { 'WWW-Authenticate': [`Digest realm="${REALM_NATIVO}", nonce="${this._nonce()}", qop="auth", algorithm=MD5`, 'Bearer'] });
+      return res.end();
     }
     const p = this._pathOf(req);
     res.setHeader('DAV', '1,2');

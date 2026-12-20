@@ -92,7 +92,7 @@ class Mounter {
     if (await driveExists(letter)) throw new Error(`A letra ${letter}: já está em uso. Escolha outra.`);
     if (this.hasRclone() && winfspInstalled()) return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho });
     if (!winfspInstalled()) this.log('WinFsp não encontrado — usando modo nativo do Windows (limite de 50 MB por arquivo).');
-    return this._mountNetUse({ letter, port, caminho });
+    return this._mountNetUse({ letter, port, token, caminho });
   }
 
   async _mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho }) {
@@ -145,10 +145,19 @@ class Mounter {
     return new Promise((resolve) => execFile(cmd, args, { windowsHide: true }, (err, stdout, stderr) => resolve({ ok: !err, out: String(stdout) + String(stderr) })));
   }
 
-  async _mountNetUse({ letter, port, caminho }) {
+  async _mountNetUse({ letter, port, token, caminho }) {
     await this._run('sc', ['start', 'WebClient']);
-    const r = await this._run('net', ['use', `${letter}:`, urlDaUnidade(port, caminho), '/persistent:no']);
-    if (!r.ok) throw new Error('Falha no modo nativo (net use): ' + r.out.trim() + '\nInstale o WinFsp (winfsp.dev) para o modo completo.');
+    // Sem usuário/senha o Windows abria um prompt pedindo login (erro 1223 ao
+    // cancelar): o servidor exige o token, então ele vai como senha Digest do
+    // usuário top-sdd (ver src/webdav.js). chcp 65001 = saída em UTF-8, sem
+    // os caracteres quebrados do console.
+    const url = urlDaUnidade(port, caminho);
+    const credencial = token ? ` "${token}" /user:top-sdd` : '';
+    const r = await this._run('cmd', ['/d', '/c', `chcp 65001 >nul & net use ${letter}: "${url}"${credencial} /persistent:no`]);
+    if (!r.ok) {
+      const detalhe = r.out.split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !/Digite o nome de usu|Enter the user name/i.test(x)).join(' ');
+      throw new Error('Falha no modo nativo (net use): ' + detalhe + '\nClique em "Instalar WinFsp" no app para o modo completo, sem limite de tamanho.');
+    }
     this.mode = 'netuse'; this.letter = letter;
     return { mode: 'netuse', letter };
   }

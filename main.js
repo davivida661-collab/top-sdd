@@ -187,7 +187,12 @@ function instalarWinfsp() {
   if (instalandoWinfsp) return instalandoWinfsp;
   engine.log('Instalando o WinFsp (componente da unidade). Confirme a permissão do Windows...');
   instalandoWinfsp = new Promise((resolve) => {
-    const p = spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'msiexec.exe'), ['/i', winfspMsi, '/passive', '/norestart'], { windowsHide: false });
+    // Eleva de verdade (janela Sim/Não do Windows): sem isso o msiexec podia
+    // falhar calado e a unidade caía no modo nativo limitado.
+    const msi = winfspMsi.replace(/'/g, "''");
+    const script = `$p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i','${msi}','/passive','/norestart') -Verb RunAs -Wait -PassThru; exit $p.ExitCode`;
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const p = spawn(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], { windowsHide: true });
     p.on('error', () => resolve(-1));
     p.on('exit', (code) => resolve(code));
   }).then((code) => {
@@ -200,10 +205,14 @@ function instalarWinfsp() {
   return instalandoWinfsp;
 }
 
+let tentouWinfspNestaSessao = false;
 async function garantirWinfsp() {
-  // primeira montagem sem WinFsp: instala sozinho (uma vez; depois só pelo botão)
-  if (!winfspInstalled() && !config.winfspPerguntado) {
-    config.winfspPerguntado = true; saveConfig(config);
+  // Sem WinFsp, tenta instalar na primeira montagem de cada abertura do app.
+  // Antes era uma vez para sempre (config.winfspPerguntado): se a instalação
+  // falhasse ou fosse cancelada, nunca mais tentava e a unidade ficava presa
+  // no modo nativo. O botão "Instalar WinFsp" tenta de novo a qualquer hora.
+  if (!winfspInstalled() && !tentouWinfspNestaSessao) {
+    tentouWinfspNestaSessao = true;
     await instalarWinfsp();
   }
 }
