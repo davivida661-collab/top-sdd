@@ -75,11 +75,14 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.4
-          name: TOP-SDD 1.0.4
+          tag_name: v1.1.0
+          name: TOP-SDD 1.1.0
           body: |
-            TOP-SDD 1.0.4 — Telegram como HD gigante no Windows.
+            TOP-SDD 1.1.0 — Telegram como HD gigante no Windows, agora com várias unidades.
 
+            - Várias unidades com nome e letra próprios (ex.: Jogos (J:), Filmes (F:))
+            - Renomear a unidade troca o nome por completo: Explorador, app, pasta e canal do Telegram
+            - Criar, montar, desmontar e excluir unidades sem apagar arquivos
             - Unidade de 1 EB no Explorador
             - Lixeira recuperável e versões ao substituir arquivos
             - Biblioteca ∞: busca, favoritos, categorias e pastas inteligentes
