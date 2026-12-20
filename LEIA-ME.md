@@ -1,4 +1,4 @@
-# TOP-SDD — notas de desenvolvimento (v1.1.2)
+# TOP-SDD — notas de desenvolvimento (v1.1.3)
 
 Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 
@@ -21,6 +21,8 @@ Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 - `publicar-github.ps1` — envia código + Release com os dois .exe (nomes fixos para o link "latest")
 
 ## Histórico
+
+- **1.1.3** (20/12/2026) — **Armazenamento em cache no disco como padrão** (pedido do Davi): `modoEnvio` padrão vira `cache` (`Engine._modoEnvio()`), com migração única (`config.modoCachePadrao`) para quem atualiza entrar no modo cache uma vez e depois poder voltar ao envio direto em Opções, com a escolha guardada. Opções mostram "Armazenamento em cache no disco (padrão)" primeiro.
 
 - **1.1.2** (20/12/2026) — **Download reforçado** (Davi relatou download de arquivos bugado, sem detalhe): trecho menor que 1 MiB vindo do Telegram não encerra mais a leitura no meio (busca a continuação até completar, em vez de entregar arquivo cortado); trechos paralelos já pedidos não viram rejeição não tratada quando o Windows fecha a leitura (miniaturas); o servidor WebDAV nunca fecha um GET faltando bytes — derruba a conexão para o Windows/rclone tentar de novo e registra o erro; nonce Digest válido por 30 dias (token muda a cada abertura) para download longo no modo nativo não pedir login de novo; o script elevado que instala o WinFsp também eleva o limite do cliente WebDAV do Windows de 50 MB para 4 GB (`FileSizeLimitInBytes`), então mesmo sem WinFsp o modo nativo baixa arquivo grande; rclone com teto de leitura de 64M (antes 512M) para retomar sem recomeçar a cópia. Teste de trecho curto em `test/test-login-cache.js`.
 

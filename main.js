@@ -388,7 +388,7 @@ ipcMain.handle('opcoes', wrap(() => ({
   autoStart: app.getLoginItemSettings().openAtLogin,
   cacheSizeGB: config.cacheSizeGB || 10,
   miniaturas: config.miniaturas !== false,
-  modoEnvio: config.modoEnvio === 'cache' ? 'cache' : 'direto',
+  modoEnvio: config.modoEnvio === 'direto' ? 'direto' : 'cache',
   lixeira: config.lixeira !== false,
   versoes: config.versoes !== false,
   velocidade: ['turbo', 'maximo'].includes(config.velocidade) ? config.velocidade : 'equilibrado',

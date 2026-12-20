@@ -48,6 +48,14 @@ class Engine {
     this.dataDir = dataDir;
     this.config = config || {};
     this.saveConfig = saveConfig || (() => {});
+    // Armazenamento em cache no disco virou o padrão (pedido do Davi): quem
+    // atualiza entra no modo cache uma vez; depois pode voltar ao direto em
+    // Opções e a escolha fica guardada.
+    if (!this.config.modoCachePadrao) {
+      this.config.modoCachePadrao = true;
+      this.config.modoEnvio = 'cache';
+      try { this.saveConfig(this.config); } catch {}
+    }
     this.logLines = [];
     this.log = (...a) => {
       const line = `[${new Date().toLocaleTimeString('pt-BR')}] ` + a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ');
@@ -76,6 +84,8 @@ class Engine {
 
   /** Onde ficam os caches (padrão: pasta de dados; a pessoa pode escolher outro disco em Opções). */
   _pastaCache() { return this.config.pastaCache || this.dataDir; }
+  /** Modo de armazenamento: 'cache' (padrão, guarda no disco) | 'direto' (nada no disco). */
+  _modoEnvio() { return this.config.modoEnvio === 'direto' ? 'direto' : 'cache'; }
   _limitePrevias() { const mb = this.config.cachePreviasMB; return mb === undefined || mb === null ? 1024 : Math.max(0, Number(mb) || 0); }
 
   async refreshLetters() { this._letters = await freeLetters([...this._montadas.values()].map((m) => m.letter)); this._emit(); return this._letters; }
@@ -101,7 +111,7 @@ class Engine {
       versoes: this.config.versoes !== false,
       velocidade: ['turbo', 'maximo'].includes(this.config.velocidade) ? this.config.velocidade : 'equilibrado',
       parteGB: this._parteGB(),
-      modoEnvio: this.config.modoEnvio === 'cache' ? 'cache' : 'direto',
+      modoEnvio: this._modoEnvio(),
       pastaCache: this._pastaCache(),
       cachePreviasMB: this._limitePrevias(),
       cifra: this._cifraInfo(),
@@ -708,7 +718,7 @@ class Engine {
       r = await mounter.mount({
         letter: letra, port: this.server.port, token: this.token, label: unidade.nome,
         caminho: unidade.caminho, cacheSizeGB: this.config.cacheSizeGB,
-        comCache: this.config.modoEnvio === 'cache', velocidade: this.config.velocidade,
+        comCache: this._modoEnvio() === 'cache', velocidade: this.config.velocidade,
       });
     } catch (e) {
       // Montagem automática: se a letra guardada foi ocupada por outro
@@ -726,7 +736,7 @@ class Engine {
     this._salvarLetra(id, r.letter);
     this._atualizarStatusMontagem();
     if (id === ID_PRINCIPAL && r.mode === 'rclone' && this.config.miniaturas !== false) this.miniaturas.iniciar();
-    this._limparDisco(mounter, r.mode === 'rclone' && this.config.modoEnvio === 'cache');
+    this._limparDisco(mounter, r.mode === 'rclone' && this._modoEnvio() === 'cache');
     this.log(`Unidade "${unidade.nome}" (${r.letter}:) montada (${r.mode === 'rclone' ? 'modo completo' : 'modo nativo'}).`);
     this._emit();
     this.refreshLetters().catch(() => {});
@@ -1051,13 +1061,13 @@ class Engine {
 
   /**
    * Opções de cache/envio. Devolve true se a unidade precisa ser remontada para valer.
-   * modoEnvio: 'direto' (padrão, nada no disco) | 'cache' (cópia rápida, guarda no disco).
+   * modoEnvio: 'cache' (padrão, cópia rápida, guarda no disco) | 'direto' (nada no disco).
    */
   setOpcoesCache({ modoEnvio, cachePreviasMB, pastaCache, lixeira, versoes, velocidade, parteGB }) {
     let remontar = false;
     if (modoEnvio !== undefined) {
       const m = modoEnvio === 'cache' ? 'cache' : 'direto';
-      if ((this.config.modoEnvio === 'cache' ? 'cache' : 'direto') !== m) remontar = true;
+      if (this._modoEnvio() !== m) remontar = true;
       this.config.modoEnvio = m;
     }
     if (pastaCache !== undefined) {
@@ -1067,7 +1077,7 @@ class Engine {
         this.config.pastaCache = nova || undefined;
         for (const [uid, m] of this.mounters) m.cacheDir = this._cacheDirUnidade(uid);
         if (this.tg && this.tg.previas) { this.tg.previas.limpar().catch(() => {}); }
-        remontar = remontar || this.config.modoEnvio === 'cache';
+        remontar = remontar || this._modoEnvio() === 'cache';
         this._trocarPrevias = true;
       }
     }

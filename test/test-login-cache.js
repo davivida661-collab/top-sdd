@@ -87,6 +87,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.ok(meio.equals(dados.subarray(MB + 10, 2 * MB + 21)), 'trecho do meio íntegro com trechos curtos');
   console.log('OK: download não corta quando o Telegram manda trecho curto');
 
+  // ---------- armazenamento em cache no disco é o padrão ----------
+  const cfgAntiga = { modoEnvio: 'direto' };
+  const eCache = new Engine({ dataDir: path.join(tmp, 'd4'), rclonePath: 'x', config: cfgAntiga, saveConfig: () => {} });
+  assert.strictEqual(eCache._modoEnvio(), 'cache', 'quem atualiza entra no armazenamento em cache');
+  assert.strictEqual(cfgAntiga.modoCachePadrao, true);
+  const cfgEscolheuDireto = { modoEnvio: 'direto', modoCachePadrao: true };
+  const eDireto = new Engine({ dataDir: path.join(tmp, 'd5'), rclonePath: 'x', config: cfgEscolheuDireto, saveConfig: () => {} });
+  assert.strictEqual(eDireto._modoEnvio(), 'direto', 'voltar ao envio direto em Opções fica guardado');
+  console.log('OK: armazenamento em cache no disco como padrão');
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('TUDO OK');
   process.exit(0);

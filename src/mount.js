@@ -103,8 +103,9 @@ class Mounter {
       `--webdav-url=${urlDaUnidade(port, caminho)}`,
       `--webdav-bearer-token=${token}`,
       '--webdav-vendor=other',
-      // Padrão: envio direto (cache desligado). A cópia do Windows vai direto para o Telegram, sem gravar
-      // nada no disco local. "Com cache" (opção) guarda cópias no disco e permite editar arquivos na unidade.
+      // Padrão: com cache no disco (armazenamento local): cópia rápida, download
+      // guardado no disco e edição direto na unidade. "Envio direto" (opção)
+      // manda para o Telegram sem gravar nada no disco local.
       ...(comCache ? ['--vfs-cache-mode=full', `--vfs-cache-max-size=${cacheSizeGB || 10}G`, '--vfs-cache-max-age=720h', '--vfs-write-back=3s'] : ['--vfs-cache-mode=off']),
       '--vfs-read-chunk-size=16M',
       // Teto de 64M (antes 512M): pedido gigante que falha no meio derrubava a
