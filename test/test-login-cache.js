@@ -97,6 +97,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.strictEqual(eDireto._modoEnvio(), 'direto', 'voltar ao envio direto em Opções fica guardado');
   console.log('OK: armazenamento em cache no disco como padrão');
 
+  // ---------- armazenamento padrão do Windows ----------
+  const armazenamento = require('../src/armazenamento');
+  assert.deepStrictEqual(armazenamento.pastasNaUnidade('t'),
+    ['T:\\Documentos', 'T:\\Downloads', 'T:\\Músicas', 'T:\\Imagens', 'T:\\Vídeos']);
+  const ativar = armazenamento.comandosAtivar('T');
+  assert.strictEqual(ativar.length, 10, 'User Shell Folders + Shell Folders para as 5 pastas');
+  assert.ok(ativar.every((c) => c[0] === 'add' && c.includes('/f')));
+  assert.ok(ativar.some((c) => c.includes('Personal') && c.includes('T:\\Documentos')));
+  assert.ok(ativar.some((c) => c.includes('{374DE290-123F-4565-9164-39C4925E467B}') && c.includes('T:\\Downloads')));
+  const desfazer = armazenamento.comandosDesfazer();
+  assert.ok(desfazer.some((c) => c.includes('Personal') && c.includes('%USERPROFILE%\\Documents')));
+  assert.throws(() => armazenamento.comandosAtivar('1'), /inválida/);
+  console.log('OK: armazenamento padrão do Windows (pastas conhecidas na unidade)');
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('TUDO OK');
   process.exit(0);

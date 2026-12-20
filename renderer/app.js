@@ -343,6 +343,9 @@ async function carregarOpcoes() {
   sel.value = String(o.cachePreviasMB);
   pastaCacheEscolhida = undefined;
   $('infoPastaCache').textContent = o.pastaCache;
+  $('infoArmazenamento').textContent = o.armazenamentoPadrao
+    ? `Ativo: Documentos, Downloads, Músicas, Imagens e Vídeos ficam em ${o.armazenamentoPadrao}: (unidade principal).`
+    : 'Desligado: as pastas do Windows continuam no disco C:.';
   atualizaModo();
 }
 $('btPastaCache').onclick = async () => {
@@ -391,6 +394,14 @@ $('btCifraTrocar').onclick = async () => {
 };
 $('btBackup').onclick = async () => { if (await chamar($('btBackup'), 'backup')) toast('Índice salvo no canal.'); };
 $('btDados').onclick = () => api.abrirDados();
+$('btArmazenamento').onclick = async () => {
+  if (!confirm('Colocar Documentos, Downloads, Músicas, Imagens e Vídeos dentro da unidade principal do TOP-SDD?\n\nOs arquivos que já estão no disco C: não são movidos. Mantenha a unidade montada com a mesma letra.')) return;
+  const letra = await chamar($('btArmazenamento'), 'armazenamentoPadrao');
+  if (letra) { toast(`Pronto: o armazenamento padrão agora é ${letra}:. Feche e abra o Explorador para ver.`); carregarOpcoes(); }
+};
+$('btArmazenamentoDesfazer').onclick = async () => {
+  if (await chamar($('btArmazenamentoDesfazer'), 'armazenamentoPadraoDesfazer')) { toast('Voltou para o disco C:. Feche e abra o Explorador para ver.'); carregarOpcoes(); }
+};
 $('btLimparPrevias').onclick = async () => { if (await chamar($('btLimparPrevias'), 'limparPrevias')) toast('Cache de carregamento limpo.'); };
 $('btSair').onclick = async () => {
   if (!confirm('Sair da conta? As unidades serão desmontadas. Os arquivos continuam nos canais do Telegram.')) return;

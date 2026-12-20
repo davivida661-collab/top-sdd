@@ -1,4 +1,4 @@
-# TOP-SDD — notas de desenvolvimento (v1.1.3)
+# TOP-SDD — notas de desenvolvimento (v1.1.4)
 
 Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 
@@ -21,6 +21,8 @@ Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 - `publicar-github.ps1` — envia código + Release com os dois .exe (nomes fixos para o link "latest")
 
 ## Histórico
+
+- **1.1.4** (20/12/2026) — **Armazenamento padrão do Windows** (print do Davi da tela "Alterar onde o novo conteúdo é salvo"): botão em Opções que aponta Documentos, Downloads, Músicas, Imagens e Vídeos para pastas na unidade principal (`src/armazenamento.js`, registro do usuário User Shell Folders + Shell Folders, sem admin), com botão para voltar ao disco C:. A tela do Windows só lista discos locais, por isso a unidade montada nunca aparece nela; aplicativos novos e mapas offline o Windows não deixa tirar do disco local. Arquivos existentes não são movidos.
 
 - **1.1.3** (20/12/2026) — **Armazenamento em cache no disco como padrão** (pedido do Davi): `modoEnvio` padrão vira `cache` (`Engine._modoEnvio()`), com migração única (`config.modoCachePadrao`) para quem atualiza entrar no modo cache uma vez e depois poder voltar ao envio direto em Opções, com a escolha guardada. Opções mostram "Armazenamento em cache no disco (padrão)" primeiro.
 

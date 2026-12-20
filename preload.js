@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('api', {
   opcoes: call('opcoes'),
   salvarOpcoes: call('salvarOpcoes'),
   escolherPastaCache: call('escolherPastaCache'),
+  armazenamentoPadrao: call('armazenamentoPadrao'),
+  armazenamentoPadraoDesfazer: call('armazenamentoPadraoDesfazer'),
   cifraLigar: call('cifraLigar'),
   cifraDesligar: call('cifraDesligar'),
   cifraDesbloquear: call('cifraDesbloquear'),

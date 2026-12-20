@@ -4,8 +4,9 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { Engine } = require('./src/engine');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const { winfspInstalled } = require('./src/mount');
+const armazenamento = require('./src/armazenamento');
 
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
@@ -396,6 +397,7 @@ ipcMain.handle('opcoes', wrap(() => ({
   cachePreviasMB: engine._limitePrevias(),
   pastaCache: engine._pastaCache(),
   pastaCachePadrao: !config.pastaCache,
+  armazenamentoPadrao: config.armazenamentoPadrao || null,
   portable: !!portableDir,
 })));
 ipcMain.handle('salvarOpcoes', wrap(async (o) => {
@@ -421,6 +423,34 @@ ipcMain.handle('escolherPastaCache', wrap(async () => {
   const p = r.filePaths[0];
   if (engine.unidades().some((u) => u.montada && p.toUpperCase().startsWith(u.letra + ':'))) throw new Error('O cache não pode ficar dentro de uma unidade do TOP-SDD.');
   return path.join(p, 'TOP-SDD-cache');
+}));
+// Armazenamento padrão do Windows: Documentos/Downloads/Músicas/Imagens/Vídeos
+// apontando para a unidade principal (a tela do Windows só lista discos locais).
+function rodarReg(cmds) {
+  return cmds.reduce((fila, args) => fila.then(() => new Promise((resolve, reject) => {
+    execFile('reg.exe', args, { windowsHide: true }, (err, stdout, stderr) => {
+      if (err) reject(new Error('Não consegui alterar o registro do Windows: ' + String(stderr || err.message).trim()));
+      else resolve();
+    });
+  })), Promise.resolve());
+}
+ipcMain.handle('armazenamentoPadrao', wrap(async () => {
+  const letra = engine.letraDaUnidade('principal');
+  if (!letra) throw new Error('Monte a unidade principal primeiro.');
+  // Cria as pastas na unidade (assíncrono: fs síncrono em letra de unidade trava tudo).
+  for (const p of armazenamento.pastasNaUnidade(letra)) await fs.promises.mkdir(p, { recursive: true });
+  await rodarReg(armazenamento.comandosAtivar(letra));
+  config.armazenamentoPadrao = letra;
+  saveConfig(config);
+  engine.log(`Armazenamento padrão do Windows: Documentos, Downloads, Músicas, Imagens e Vídeos agora ficam em ${letra}:.`);
+  return letra;
+}));
+ipcMain.handle('armazenamentoPadraoDesfazer', wrap(async () => {
+  await rodarReg(armazenamento.comandosDesfazer());
+  config.armazenamentoPadrao = null;
+  saveConfig(config);
+  engine.log('Armazenamento padrão do Windows voltou para o disco C:.');
+  return true;
 }));
 ipcMain.handle('cifraLigar', wrap((senha) => engine.ligarCifra(senha)));
 ipcMain.handle('cifraDesligar', wrap(() => engine.desligarCifra()));
