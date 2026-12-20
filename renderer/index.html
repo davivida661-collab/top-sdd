@@ -14,7 +14,7 @@
     <div><b>TOP-SDD</b><small>Telegram como HD ∞</small></div>
   </div>
   <nav>
-    <button class="nav ativo" data-tela="unidade">Unidade</button>
+    <button class="nav ativo" data-tela="unidade">Unidades</button>
     <button class="nav" data-tela="biblioteca">Biblioteca ∞</button>
     <button class="nav" data-tela="sync">Sincronizar</button>
     <button class="nav" data-tela="opcoes">Opções</button>
@@ -31,7 +31,7 @@
   <!-- Login: QR Code ou telefone -->
   <section id="telaLogin" class="tela oculto">
     <h1>Entrar no <span class="neon">Telegram</span></h1>
-    <p class="sub">Depois do login é tudo automático: o canal privado <b>TOP-SDD</b> é criado na sua conta e a unidade é montada.</p>
+    <p class="sub">Depois do login é tudo automático: o canal privado <b>TOP-SDD</b> é criado na sua conta e suas unidades são montadas.</p>
     <div class="aviso beta">⚠️ <b>Versão de testes.</b> O TOP-SDD ainda está sendo testado: use só com arquivos que você tem cópia em outro lugar. Nada de colocar aqui seus únicos arquivos pessoais ou importantes por enquanto.</div>
     <div class="cartao oculto" id="semChave">
       <h2>Chave do app do Telegram</h2>
@@ -91,10 +91,24 @@
       </div>
       <div class="disco-acoes">
         <label class="letra">Letra<select id="letra"></select></label>
-        <button class="prim" id="btMontar">Montar unidade</button>
+        <button class="prim" id="btMontar">Montar unidades</button>
         <button class="sec oculto" id="btAbrir">Abrir no Explorador</button>
-        <button class="sec oculto" id="btDesmontar">Desmontar</button>
+        <button class="sec oculto" id="btDesmontar">Desmontar todas</button>
       </div>
+    </div>
+
+
+    <div class="cartao" id="cartaoUnidades">
+      <h2>Minhas unidades</h2>
+      <p class="dica">Crie quantas unidades quiser, cada uma com nome e letra próprios no Explorador (ex.: <b>Jogos (J:)</b>, <b>Filmes (F:)</b>). Cada unidade extra vira também uma pasta na unidade principal e um canal privado no Telegram com o mesmo nome. <b>Renomear</b> troca o nome por completo: no Explorador, aqui no app, na pasta e no canal. <b>Excluir</b> tira só a letra: os arquivos continuam guardados. O nome pode ter até 32 caracteres, para aparecer inteiro no Explorador.</p>
+      <div id="listaUnidades" class="unidades"><p class="vazio">Carregando unidades...</p></div>
+      <h2>Criar outra unidade</h2>
+      <div class="linha">
+        <label class="largo">Nome da unidade<input id="novaUnidadeNome" maxlength="32" placeholder="Ex.: Jogos, Filmes, Backup, Trabalho" spellcheck="false"></label>
+        <label>Letra<select id="novaUnidadeLetra"></select></label>
+      </div>
+      <div class="acoes"><button class="prim" id="btCriarUnidade">Criar unidade</button></div>
+      <p class="dica">Se já existir uma pasta com esse nome na unidade principal, ela vira a unidade sem mover nenhum arquivo.</p>
     </div>
 
     <div class="grade">
@@ -112,14 +126,14 @@
       <div id="atividade" class="atividade"><p class="vazio">Nenhuma transferência agora.</p></div>
     </div>
     <div class="aviso oculto" id="avisoWinfsp">
-      <span>Falta o componente <b>WinFsp</b>: sem ele a unidade só aceita arquivos de até 50 MB. Ele já vem junto com o TOP-SDD, é só instalar (o Windows vai pedir permissão).</span>
+      <span>Falta o componente <b>WinFsp</b>: sem ele as unidades só aceitam arquivos de até 50 MB. Ele já vem junto com o TOP-SDD, é só instalar (o Windows vai pedir permissão).</span>
       <button class="prim" id="btWinfsp">Instalar WinFsp</button>
     </div>
   </section>
 
   <section id="telaBiblioteca" class="tela oculto">
     <h1>Biblioteca <span class="neon">∞</span></h1>
-    <p class="sub">Busque em tudo que está na unidade, veja categorias, maiores arquivos, duplicados e a saúde do índice. Nada aqui reenvia arquivos: é tudo calculado do índice local.</p>
+    <p class="sub">Busque em tudo que está nas suas unidades, veja categorias, maiores arquivos, duplicados e a saúde do índice. Nada aqui reenvia arquivos: é tudo calculado do índice local.</p>
     <div class="grade">
       <div class="numero"><b id="bibArquivos">0</b><span>arquivos</span></div>
       <div class="numero"><b id="bibBytes">0 B</b><span>guardados</span></div>
@@ -168,10 +182,10 @@
 
   <section id="telaSync" class="tela oculto">
     <h1>Sincronizar</h1>
-    <p class="sub">Traz para a unidade os arquivos que você já tem no Telegram, organizados em pastas. Nada é reenviado nem ocupa espaço extra.</p>
+    <p class="sub">Traz para a unidade principal os arquivos que você já tem no Telegram, organizados em pastas. Nada é reenviado nem ocupa espaço extra.</p>
     <div class="cartao">
       <h2>Como fica na unidade</h2>
-      <p class="dica caminho">TOP-SDD\Telegram\<b>Nome da conversa</b>\Fotos · Vídeos · Músicas · Documentos · Programas · Compactados · Outros</p>
+      <p class="dica caminho">Unidade principal\Telegram\<b>Nome da conversa</b>\Fotos · Vídeos · Músicas · Documentos · Programas · Compactados · Outros</p>
       <p class="dica">Apagar um arquivo dessa pasta tira ele só da unidade: a mensagem original continua no Telegram. Figurinhas, GIFs, áudios de voz e vídeos redondos ficam de fora.</p>
       <div class="sync-status" id="syncStatus">Ainda não sincronizado.</div>
       <div class="barra oculto" id="syncBarra"><i class="anda"></i></div>
@@ -194,7 +208,7 @@
     </div>
     <div class="cartao">
       <h2>Pastas = canais privados</h2>
-      <p class="dica">Cada pasta que você cria na unidade (fora da pasta Telegram) vira um <b>canal privado</b> com o mesmo nome, e os arquivos dela ficam guardados lá. E cada canal privado que você criar no Telegram, até pelo celular, vira uma pasta aqui. O que você enviar no canal aparece na pasta, e o que apagar no canal some da pasta. Renomear a pasta renomeia o canal.</p>
+      <p class="dica">Cada pasta que você cria na raiz da unidade principal (fora da pasta Telegram) vira um <b>canal privado</b> com o mesmo nome, e os arquivos dela ficam guardados lá. E cada canal privado que você criar no Telegram, até pelo celular, vira uma pasta aqui. O que você enviar no canal aparece na pasta, e o que apagar no canal some da pasta. Renomear a pasta renomeia o canal.</p>
       <p class="dica">Apagar a pasta inteira só tira ela da unidade: o canal continua no Telegram, com tudo, e você traz de volta aqui.</p>
       <div class="convs" id="listaPastas"><p class="vazio">Nenhuma pasta ainda. Crie uma pasta na unidade ou um canal privado no Telegram.</p></div>
     </div>
@@ -211,7 +225,7 @@
     </div>
     <div class="cartao">
       <h2>Outros computadores</h2>
-      <p class="dica">Instale o TOP-SDD no outro computador e entre com a <b>mesma conta</b>. A unidade aparece igual, com as mesmas pastas e arquivos. O que você muda em um computador aparece no outro em cerca de 1 minuto.</p>
+      <p class="dica">Instale o TOP-SDD no outro computador e entre com a <b>mesma conta</b>. As unidades aparecem com os mesmos nomes, pastas e arquivos (a letra de cada uma pode mudar de um PC para outro). O que você muda em um computador aparece no outro em cerca de 1 minuto.</p>
       <div class="acoes"><button class="sec" id="btBuscar">Buscar mudanças agora</button></div>
     </div>
   </section>
@@ -219,7 +233,7 @@
   <section id="telaOpcoes" class="tela oculto">
     <h1>Opções</h1>
     <div class="cartao">
-      <label class="chave"><input type="checkbox" id="optAutoMount"> Montar a unidade automaticamente ao abrir</label>
+      <label class="chave"><input type="checkbox" id="optAutoMount"> Montar todas as unidades automaticamente ao abrir</label>
       <label class="chave"><input type="checkbox" id="optAutoStart"> Iniciar com o Windows (minimizado na bandeja)</label>
       <h2>Como a cópia vai para o Telegram</h2>
       <label class="chave opcao"><input type="radio" name="modoEnvio" value="direto"><span><b>Envio direto (recomendado)</b><br><small>O arquivo vai direto para o Telegram enquanto você copia. Nada é guardado no disco C:. A janela de cópia do Windows anda no ritmo real do envio, então pode demorar mais.</small></span></label>
@@ -254,7 +268,7 @@
       <p class="dica caminho" id="infoPastaCache"></p>
       <div class="acoes"><button class="sec" id="btPastaCache">Escolher outra pasta...</button><button class="sec" id="btPastaPadrao">Usar a pasta padrão</button></div>
       <h2>Ícones e miniaturas</h2>
-      <label class="chave"><input type="checkbox" id="optMiniaturas"> Pré-carregar ícones e miniaturas de toda a unidade em segundo plano</label>
+      <label class="chave"><input type="checkbox" id="optMiniaturas"> Pré-carregar ícones e miniaturas em segundo plano</label>
       <p class="dica">Prepara aos poucos, sem atrapalhar, os ícones de programas e as miniaturas de fotos, vídeos, PDF, livros e documentos. O Windows guarda tudo, então as pastas já abrem com os ícones prontos — até depois de reiniciar. A pasta que você abre passa na frente.</p>
       <p class="dica" id="infoMiniaturas"></p>
       <div class="acoes"><button class="prim" id="btSalvarOpc">Salvar</button><button class="sec" id="btLimparPrevias">Limpar cache de carregamento</button></div>

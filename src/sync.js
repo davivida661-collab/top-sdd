@@ -6,6 +6,7 @@
 //  2) mescla o índice entre computadores (merge de 3 vias: base, local, remoto).
 const path = require('path');
 const { keyOf } = require('./index-store');
+const { mesclarUnidades } = require('./unidades');
 
 const PASTA_RAIZ = '/Telegram';
 
@@ -127,6 +128,10 @@ function mesclarMeta(base, local, remoto) {
   const ids = new Set([...Object.values(local?.pastas || {}), ...Object.values(remoto?.pastas || {})].filter((e) => e && e.ref).map((e) => String(e.ref.id)));
   out.pastas = {};
   for (const id of ids) { const e = porCanal.get(id); out.pastas[keyOf(e.path)] = e; }
+  // unidades (nomes/caminhos): vale a mudança mais recente de cada uma;
+  // a letra é de cada computador e não entra na mesclagem.
+  const unidades = mesclarUnidades(base?.unidades, local?.unidades, remoto?.unidades);
+  if (unidades) out.unidades = unidades;
   return out;
 }
 
@@ -147,7 +152,7 @@ function mesclarIndices(base, local, remoto) {
   const meta = mesclarMeta(base?.meta, local?.meta, remoto?.meta);
   const nodes = [...out.values()];
   let igual = nodes.length === R.size && nodes.every((n) => assinatura(R.get(keyOf(n.path))) === assinatura(n));
-  if (igual) igual = JSON.stringify(meta.sync?.chats || {}) === JSON.stringify(remoto?.meta?.sync?.chats || {}) && JSON.stringify(meta.pastas || {}) === JSON.stringify(remoto?.meta?.pastas || {}) && JSON.stringify(meta.cifra || null) === JSON.stringify(remoto?.meta?.cifra || null) && JSON.stringify(meta.favoritos || {}) === JSON.stringify(remoto?.meta?.favoritos || {});
+  if (igual) igual = JSON.stringify(meta.sync?.chats || {}) === JSON.stringify(remoto?.meta?.sync?.chats || {}) && JSON.stringify(meta.pastas || {}) === JSON.stringify(remoto?.meta?.pastas || {}) && JSON.stringify(meta.cifra || null) === JSON.stringify(remoto?.meta?.cifra || null) && JSON.stringify(meta.favoritos || {}) === JSON.stringify(remoto?.meta?.favoritos || {}) && JSON.stringify(meta.unidades || null) === JSON.stringify(remoto?.meta?.unidades || null);
   return {
     json: { app: 'top-sdd', compat: 'xerife-teledisco', version: 1, rev: Math.max(local?.rev || 0, remoto?.rev || 0) + (igual ? 0 : 1), nodes, meta },
     igualAoRemoto: igual,

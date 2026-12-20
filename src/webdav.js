@@ -137,13 +137,16 @@ class DriveServer {
     const isDir = node.type === 'dir';
     const mtime = new Date(node.mtime || Date.now()).toUTCString();
     const ctime = new Date(node.ctime || node.mtime || Date.now()).toISOString();
-    const name = node.path === '/' ? 'TOP-SDD' : baseOf(node.path);
+    const name = node.path === '/' ? ((this.ganchos.nomeRaiz && this.ganchos.nomeRaiz()) || 'TOP-SDD') : baseOf(node.path);
     let props = `<D:displayname>${esc(name)}</D:displayname><D:getlastmodified>${mtime}</D:getlastmodified><D:creationdate>${ctime}</D:creationdate>`;
     if (isDir) {
       props += '<D:resourcetype><D:collection/></D:resourcetype>';
-      if (node.path === '/') {
-        const st = this.index.stats();
-        const used = st.totalBytes ?? st.bytes;
+      // Raiz da unidade principal e raiz de cada unidade extra mostram a
+      // capacidade de 1 EB no Explorador.
+      if (node.path === '/' || (this.ganchos.ehRaizUnidade && this.ganchos.ehRaizUnidade(node.path))) {
+        let used;
+        if (node.path === '/') { const st = this.index.stats(); used = st.totalBytes ?? st.bytes; }
+        else used = this.index.descendentes(node.path).reduce((a, n) => a + (n.type === 'file' ? (n.size || 0) : 0), 0);
         props += `<D:quota-used-bytes>${used}</D:quota-used-bytes><D:quota-available-bytes>${Math.max(0, FAKE_TOTAL - used)}</D:quota-available-bytes>`;
       }
     } else {
@@ -348,6 +351,11 @@ class DriveServer {
   }
 
   async _delete(req, res, p) {
+    if (p === '/') { res.writeHead(403); return res.end('Não pode apagar a raiz da unidade'); }
+    if (this.ganchos.ehRaizUnidade && this.ganchos.ehRaizUnidade(p)) {
+      res.writeHead(403);
+      return res.end('Esta pasta é uma unidade do TOP-SDD. Exclua a unidade no app primeiro (os arquivos continuam guardados).');
+    }
     if (!this.index.get(p)) { res.writeHead(204); return res.end(); } // apagar de novo não é erro
     const manter = this.ganchos.antesDeApagar ? this.ganchos.antesDeApagar(p) : false;
     // Lixeira: fora das pastas internas e das pastas-canal (que já são preservadas),
@@ -380,6 +388,10 @@ class DriveServer {
     if (!destHeader) { res.writeHead(400); return res.end('Sem Destination'); }
     let dest;
     try { dest = norm(decodeURIComponent(new URL(destHeader, 'http://x').pathname)); } catch { res.writeHead(400); return res.end(); }
+    if (req.method === 'MOVE' && this.ganchos.ehRaizUnidade && this.ganchos.ehRaizUnidade(p) && parentOf(dest) !== '/') {
+      res.writeHead(403);
+      return res.end('Esta pasta é uma unidade do TOP-SDD e precisa ficar na raiz. Renomeie a unidade no app.');
+    }
     const overwrite = (req.headers.overwrite || 'T').toUpperCase() !== 'F';
     const existed = !!this.index.get(dest);
     const removed = req.method === 'MOVE' ? this.index.move(p, dest, overwrite) : this.index.copy(p, dest, overwrite);

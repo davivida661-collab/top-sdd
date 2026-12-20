@@ -1,4 +1,4 @@
-# TOP-SDD — notas de desenvolvimento (v1.0.0)
+# TOP-SDD — notas de desenvolvimento (v1.1.0)
 
 Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 
@@ -21,6 +21,8 @@ Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 - `publicar-github.ps1` — envia código + Release com os dois .exe (nomes fixos para o link "latest")
 
 ## Histórico
+
+- **1.1.0** (20/12/2026) — **Várias unidades renomeáveis** (`src/unidades.js`, `meta.unidades` no índice): principal + extras, cada uma com nome (até 32 caracteres, para aparecer inteiro no Explorador) e letra próprios, montadas juntas no login/bandeja. Unidade extra = pasta da raiz + canal privado com o mesmo nome, montada via WebDAV na subpasta; renomear troca Explorador/app/pasta/canal (principal: nome visível; canal principal continua TOP-SDD por dentro para ser encontrado em outro PC); excluir tira só a letra, sem apagar arquivos; pasta existente pode virar unidade; nomes mesclam entre PCs e a letra fica em `config.unidadeLetras` de cada PC. Pasta de unidade é protegida contra apagar/mover para fora da raiz pelo Explorador. Teste: `test/test-unidades.js`.
 
 - **1.0.0 TOP-SDD** (18/12/2026) — lançamento do top-sdd com migração de dados/canal/índice; capacidade mostrada de 1 PB para 1 EB; lixeira recuperável; versões infinitas ao substituir; Biblioteca ∞ com busca/favoritos/categorias/duplicados/saúde/catálogo CSV-JSON; pastas inteligentes sem espaço extra; velocidade Equilibrado/Turbo/Máximo; partes de 3,9 GB opcionais para Premium; limites de cache/sincronização ampliados; índice com .bak e snapshots locais; velocidade/ETA nas transferências; testes novos em `test/test-top-sdd.js` e CI.
 

@@ -24,10 +24,18 @@ const driveExists = (L) => new Promise((resolve) => {
 });
 
 async function freeLetters(skip) {
+  const pular = new Set([].concat(skip || []).filter(Boolean));
   const letters = [];
   for (let c = 68; c <= 90; c++) letters.push(String.fromCharCode(c));
-  const used = await Promise.all(letters.map((L) => (L === skip ? true : driveExists(L))));
+  const used = await Promise.all(letters.map((L) => (pular.has(L) ? true : driveExists(L))));
   return letters.filter((L, i) => !used[i]);
+}
+
+/** Endereço WebDAV da unidade: raiz "/" ou a pasta da unidade ("/Jogos"). */
+function urlDaUnidade(port, caminho) {
+  const c = String(caminho || '/').replace(/\\/g, '/');
+  const limpo = '/' + c.split('/').filter(Boolean).map((x) => encodeURIComponent(x)).join('/');
+  return `http://127.0.0.1:${port}${limpo === '/' ? '/' : limpo + '/'}`;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -79,19 +87,19 @@ class Mounter {
 
   hasRclone() { return fs.existsSync(this.rclonePath); }
 
-  async mount({ letter, port, token, label, cacheSizeGB, comCache, velocidade }) {
+  async mount({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho }) {
     letter = String(letter || 'T').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 1) || 'T';
     if (await driveExists(letter)) throw new Error(`A letra ${letter}: já está em uso. Escolha outra.`);
-    if (this.hasRclone() && winfspInstalled()) return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade });
+    if (this.hasRclone() && winfspInstalled()) return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho });
     if (!winfspInstalled()) this.log('WinFsp não encontrado — usando modo nativo do Windows (limite de 50 MB por arquivo).');
-    return this._mountNetUse({ letter, port });
+    return this._mountNetUse({ letter, port, caminho });
   }
 
-  async _mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade }) {
+  async _mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho }) {
     fs.mkdirSync(this.cacheDir, { recursive: true });
     const args = [
       'mount', ':webdav:', `${letter}:`,
-      `--webdav-url=http://127.0.0.1:${port}/`,
+      `--webdav-url=${urlDaUnidade(port, caminho)}`,
       `--webdav-bearer-token=${token}`,
       '--webdav-vendor=other',
       // Padrão: envio direto (cache desligado). A cópia do Windows vai direto para o Telegram, sem gravar
@@ -113,7 +121,7 @@ class Mounter {
       '--no-checksum',
       `--config=${this._emptyConf()}`,
     ];
-    this.log('Montando com rclone em', `${letter}:`, comCache ? '(com cache no disco)' : '(envio direto, sem cache no disco)');
+    this.log('Montando com rclone em', `${letter}:`, label ? `(${label})` : '', comCache ? '(com cache no disco)' : '(envio direto, sem cache no disco)');
     const proc = spawn(this.rclonePath, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     this.proc = proc;
     let lastErr = '';
@@ -137,9 +145,9 @@ class Mounter {
     return new Promise((resolve) => execFile(cmd, args, { windowsHide: true }, (err, stdout, stderr) => resolve({ ok: !err, out: String(stdout) + String(stderr) })));
   }
 
-  async _mountNetUse({ letter, port }) {
+  async _mountNetUse({ letter, port, caminho }) {
     await this._run('sc', ['start', 'WebClient']);
-    const r = await this._run('net', ['use', `${letter}:`, `http://127.0.0.1:${port}/`, '/persistent:no']);
+    const r = await this._run('net', ['use', `${letter}:`, urlDaUnidade(port, caminho), '/persistent:no']);
     if (!r.ok) throw new Error('Falha no modo nativo (net use): ' + r.out.trim() + '\nInstale o WinFsp (winfsp.dev) para o modo completo.');
     this.mode = 'netuse'; this.letter = letter;
     return { mode: 'netuse', letter };
@@ -159,4 +167,4 @@ class Mounter {
   }
 }
 
-module.exports = { Mounter, winfspInstalled, freeLetters, driveExists, limparCacheAntigo };
+module.exports = { Mounter, winfspInstalled, freeLetters, driveExists, limparCacheAntigo, urlDaUnidade };

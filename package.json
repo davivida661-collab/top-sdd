@@ -1,16 +1,16 @@
 {
   "name": "top-sdd",
-  "version": "1.0.4",
-  "description": "TOP-SDD - use o Telegram como uma unidade de disco gigante no Windows, com lixeira, versões, biblioteca e pastas inteligentes",
+  "version": "1.1.0",
+  "description": "TOP-SDD - use o Telegram como unidades de disco gigantes no Windows, com várias unidades renomeáveis, lixeira, versões, biblioteca e pastas inteligentes",
   "main": "main.js",
   "author": "Davi",
   "license": "MIT",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/test-top-sdd.js && node test/test-envio-cifra.js && node test/test-sync.js && node test/test-pastas.js && node test/test-login-cache.js && node test/test-icones.js && node test/test-drive.js",
+    "test": "node test/test-unidades.js && node test/test-top-sdd.js && node test/test-envio-cifra.js && node test/test-sync.js && node test/test-pastas.js && node test/test-login-cache.js && node test/test-icones.js && node test/test-drive.js",
     "dist": "node build/limpar-dist.js && electron-builder --win nsis portable --publish never && node build/limpar-dist.js",
-    "test:unit": "node test/test-top-sdd.js && node test/test-envio-cifra.js && node test/test-sync.js && node test/test-pastas.js && node test/test-login-cache.js"
+    "test:unit": "node test/test-unidades.js && node test/test-top-sdd.js && node test/test-envio-cifra.js && node test/test-sync.js && node test/test-pastas.js && node test/test-login-cache.js"
   },
   "build": {
     "appId": "com.davivida.top-sdd",

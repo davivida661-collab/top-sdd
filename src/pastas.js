@@ -61,6 +61,11 @@ class Pastas {
       const antiga = this.mapa()[k];
       if (antiga && antiga.off) { // a pasta voltou: reaproveita o canal antigo
         antiga.off = false; antiga.at = Date.now(); antiga.lastId = 0;
+        const titulo = baseOf(top);
+        if (antiga.title !== titulo) { // renomeada enquanto estava fora: canal acompanha
+          antiga.title = titulo;
+          await this.tg.renomearCanal(antiga.ref, titulo).catch((x) => this.log('Não consegui renomear o canal:', x.errorMessage || x.message));
+        }
         this.index.changed();
         this.log(`Pasta "${baseOf(top)}" ligada de novo ao canal "${antiga.title}".`);
         return antiga;
@@ -77,6 +82,14 @@ class Pastas {
     return pr;
   }
 
+  /** Garante o canal privado da pasta da raiz (cria ou religa o antigo). Usado ao criar uma unidade. */
+  async garantirCanal(top) {
+    if (!top || !this.tg) return null;
+    const e = this.entrada(top);
+    if (e && !e.off) return e;
+    return this._criar(top);
+  }
+
   // ---------- ganchos da unidade (webdav) ----------
   aoCriarPasta(p) { const t = this.topo(p); if (t) { this.pendentes.add(t); this._agendar(); } }
 
@@ -89,7 +102,7 @@ class Pastas {
         e.path = paraTop; e.title = baseOf(paraTop); e.at = Date.now();
         this.mapa()[keyOf(paraTop)] = e;
         this.index.changed();
-        if (!e.off) this.tg.renomearCanal(e.ref, e.title).then(() => this.log(`Canal renomeado para "${e.title}".`)).catch((x) => this.log('Não consegui renomear o canal:', x.errorMessage || x.message));
+        this.tg.renomearCanal(e.ref, e.title).then(() => this.log(`Canal renomeado para "${e.title}".`)).catch((x) => this.log('Não consegui renomear o canal:', x.errorMessage || x.message));
         return;
       }
       // a pasta deixou de ser da raiz: o canal fica guardado (desligado)

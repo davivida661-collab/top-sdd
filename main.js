@@ -154,7 +154,7 @@ function createWindow() {
     e.preventDefault();
     win.hide();
     if (!config.trayHintShown && tray) {
-      tray.displayBalloon({ title: 'TOP-SDD', content: 'Continua rodando aqui na bandeja. A unidade segue montada.', iconType: 'info' });
+      tray.displayBalloon({ title: 'TOP-SDD', content: 'Continua rodando aqui na bandeja. As unidades seguem montadas.', iconType: 'info' });
       config.trayHintShown = true; saveConfig(config);
     }
       });
@@ -162,15 +162,21 @@ function createWindow() {
 
 function updateTray(state) {
   if (!tray) return;
-  const m = state && state.mounted;
-  tray.setToolTip(m ? `TOP-SDD — unidade ${m.letter}: montada` : 'TOP-SDD');
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Abrir TOP-SDD', click: () => { win.show(); win.focus(); } },
-    m ? { label: `Abrir unidade ${m.letter}:`, click: () => shell.openPath(`${m.letter}:\\`) } : { label: 'Montar unidade', enabled: state && state.status === 'conectado', click: () => doMount() },
-    m ? { label: 'Desmontar', click: () => engine.unmount() } : { type: 'separator' },
-    { type: 'separator' },
-    { label: 'Sair', click: () => quitApp() },
-  ]));
+  const unidades = (state && state.unidades) || [];
+  const montadas = unidades.filter((u) => u.montada);
+  tray.setToolTip(montadas.length
+    ? 'TOP-SDD — ' + montadas.map((u) => `${u.nome} (${u.letra}:)`).join(', ')
+    : 'TOP-SDD');
+  const itens = [{ label: 'Abrir TOP-SDD', click: () => { win.show(); win.focus(); } }];
+  for (const u of montadas) {
+    itens.push({ label: `Abrir ${u.nome} (${u.letra}:)`, click: () => shell.openPath(`${u.letra}:\\`) });
+  }
+  if (unidades.some((u) => !u.montada)) {
+    itens.push({ label: montadas.length ? 'Montar as outras unidades' : 'Montar unidades', enabled: !!state && (state.status === 'conectado' || state.status === 'montado'), click: () => doMount().catch(() => {}) });
+  }
+  if (montadas.length) itens.push({ label: montadas.length > 1 ? 'Desmontar todas' : 'Desmontar', click: () => engine.unmount() });
+  itens.push({ type: 'separator' }, { label: 'Sair', click: () => quitApp() });
+  tray.setContextMenu(Menu.buildFromTemplate(itens));
 }
 
 // ---------- WinFsp (vem junto no app): sem ele a unidade fica limitada a arquivos de 50 MB ----------
@@ -194,15 +200,26 @@ function instalarWinfsp() {
   return instalandoWinfsp;
 }
 
-async function doMount(letter) {
-  if (engine.mounter.letter) return engine.state();
+async function garantirWinfsp() {
   // primeira montagem sem WinFsp: instala sozinho (uma vez; depois só pelo botão)
   if (!winfspInstalled() && !config.winfspPerguntado) {
     config.winfspPerguntado = true; saveConfig(config);
     await instalarWinfsp();
   }
-  try { return await engine.mount(letter); }
-  catch (e) { engine.log('Erro ao montar:', e.message); throw e; }
+}
+
+async function doMount(letter) {
+  await garantirWinfsp();
+  try {
+    if (letter) await engine.montarUnidade('principal', letter);
+    return await engine.montarTodas();
+  } catch (e) { engine.log('Erro ao montar:', e.message); throw e; }
+}
+
+async function doMountUnidade(id, letter) {
+  await garantirWinfsp();
+  try { return await engine.montarUnidade(id, letter || null); }
+  catch (e) { engine.log('Erro ao montar unidade:', e.message); throw e; }
 }
 
 async function quitApp() {
@@ -226,7 +243,7 @@ app.whenReady().then(async () => {
     onState: (s) => { send('estado', s); updateTray(s); },
   });
   // depois de qualquer login (QR, telefone ou reconexão) monta a unidade sozinho
-  engine.onLoggedIn = () => { if (config.autoMount !== false) doMount().then(() => engine.refreshLetters()).catch(() => {}); };
+  engine.onLoggedIn = () => { if (config.autoMount !== false) doMount().then(() => engine.refreshLetters()).catch(() => {}); }; // monta todas as unidades
   createWindow();
   try {
     tray = new Tray(nativeImage.createFromPath(iconPath));
@@ -286,14 +303,27 @@ ipcMain.handle('pararReconexao', wrap(() => engine.pararReconexao()));
 ipcMain.handle('limparPrevias', wrap(() => engine.limparPrevias()));
 ipcMain.handle('montar', wrap((letter) => doMount(letter)));
 ipcMain.handle('desmontar', wrap(() => engine.unmount()));
+ipcMain.handle('criarUnidade', wrap(async (nome, letra) => { await garantirWinfsp(); return engine.criarUnidade(nome, letra); }));
+ipcMain.handle('renomearUnidade', wrap((id, nome) => engine.renomearUnidade(id, nome)));
+ipcMain.handle('excluirUnidade', wrap((id) => engine.excluirUnidade(id)));
+ipcMain.handle('montarUnidade', wrap((id, letra) => doMountUnidade(id, letra)));
+ipcMain.handle('desmontarUnidade', wrap((id) => engine.desmontarUnidade(id)));
+ipcMain.handle('trocarLetraUnidade', wrap((id, letra) => engine.trocarLetraUnidade(id, letra)));
 ipcMain.handle('instalarWinfsp', wrap(async () => {
   const ok = await instalarWinfsp();
   if (!ok) throw new Error('O WinFsp não foi instalado. Tente de novo e clique em "Sim" quando o Windows pedir permissão.');
   // estava no modo limitado: remonta no modo completo
-  if (engine.mounter.letter && engine.mounter.mode !== 'rclone') { const L = engine.mounter.letter; await engine.unmount(); await doMount(L); }
+  for (const u of engine.unidades().filter((x) => x.montada && x.mode !== 'rclone')) {
+    await engine.desmontarUnidade(u.id);
+    await doMountUnidade(u.id, u.letra);
+  }
   return true;
 }));
-ipcMain.handle('abrirUnidade', wrap(() => { if (engine.mounter.letter) shell.openPath(`${engine.mounter.letter}:\\`); }));
+ipcMain.handle('abrirUnidade', wrap((id) => {
+  const letra = engine.letraDaUnidade(id || 'principal');
+  if (!letra) throw new Error('Monte a unidade primeiro.');
+  return shell.openPath(`${letra}:\\`);
+}));
 ipcMain.handle('letras', wrap(() => engine.refreshLetters()));
 ipcMain.handle('backup', wrap(() => engine.backupNow()));
 ipcMain.handle('conversas', wrap(() => engine.listarConversas()));
@@ -307,10 +337,11 @@ ipcMain.handle('alternarFavorito', wrap((p) => engine.alternarFavorito(p)));
 ipcMain.handle('reconstruirInteligente', wrap(() => engine.reconstruirInteligente()));
 ipcMain.handle('esvaziarInterna', wrap((tipo) => engine.esvaziarInterna(tipo)));
 ipcMain.handle('abrirArquivo', wrap(async (p) => {
-  if (!engine.mounter.letter) throw new Error('Monte a unidade primeiro.');
   const limpo = String(p || '').replace(/\\/g, '/');
   if (!limpo.startsWith('/') || limpo.split('/').includes('..')) throw new Error('Caminho inválido.');
-  const destino = engine.mounter.letter + ':' + limpo.replace(/\//g, '\\');
+  const alvo = engine.destinoNoExplorador(limpo);
+  if (!alvo) throw new Error('Monte a unidade primeiro.');
+  const destino = alvo.letra + ':' + (alvo.rel === '/' ? '\\' : alvo.rel.replace(/\//g, '\\'));
   const erro = await shell.openPath(destino);
   if (erro) throw new Error(erro);
   return true;
@@ -353,9 +384,9 @@ ipcMain.handle('salvarOpcoes', wrap(async (o) => {
   if (remontar) {
     const ocupado = engine.server && [...engine.server.active.values()].some((a) => a.type === 'enviando');
     if (ocupado) return { remontar: 'depois' };
-    const L = engine.mounter.letter;
+    const montadas = engine.unidades().filter((u) => u.montada);
     await engine.unmount();
-    await doMount(L);
+    for (const u of montadas) await doMountUnidade(u.id, u.letra);
     return { remontar: 'feito' };
   }
   return true;
@@ -364,7 +395,7 @@ ipcMain.handle('escolherPastaCache', wrap(async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Pasta do cache do TOP-SDD', properties: ['openDirectory', 'createDirectory'], defaultPath: engine._pastaCache() });
   if (r.canceled || !r.filePaths[0]) return null;
   const p = r.filePaths[0];
-  if (engine.mounter.letter && p.toUpperCase().startsWith(engine.mounter.letter + ':')) throw new Error('O cache não pode ficar dentro da própria unidade do TOP-SDD.');
+  if (engine.unidades().some((u) => u.montada && p.toUpperCase().startsWith(u.letra + ':'))) throw new Error('O cache não pode ficar dentro de uma unidade do TOP-SDD.');
   return path.join(p, 'TOP-SDD-cache');
 }));
 ipcMain.handle('cifraLigar', wrap((senha) => engine.ligarCifra(senha)));

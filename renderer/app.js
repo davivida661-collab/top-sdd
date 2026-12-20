@@ -71,19 +71,25 @@ function render(s) {
     renderSync(s.sync);
   }
 
-  // painel da unidade
+  // painel das unidades (principal em destaque + lista completa abaixo)
+  const unidades = s.unidades || [];
+  const principal = unidades.find((u) => u.principal) || { nome: 'TOP-SDD', letra: s.letter, montada: !!s.mounted };
   const m = s.mounted;
+  const montadas = unidades.filter((u) => u.montada);
   $('disco').classList.toggle('montado', !!m);
-  $('discoTitulo').textContent = m ? `TOP-SDD (${m.letter}:)` : 'TOP-SDD';
-  $('discoSub').textContent = m ? 'Montado — abra pelo Explorador de Arquivos como um HD comum' : (logado ? 'Pronto para montar' : 'Desconectado');
-  $('discoUso').textContent = `${fmt(s.stats.totalBytes ?? s.stats.bytes)} no Telegram · capacidade mostrada: 1 EB ∞`;
-  $('btMontar').classList.toggle('oculto', !!m);
+  $('discoTitulo').textContent = m ? `${principal.nome} (${m.letter}:)` : principal.nome;
+  $('discoSub').textContent = montadas.length
+    ? `Montada${montadas.length > 1 ? 's' : ''}: ${montadas.map((u) => `${u.nome} (${u.letra}:)`).join(' · ')} — abra pelo Explorador de Arquivos`
+    : (logado ? 'Pronto para montar' : 'Desconectado');
+  $('discoUso').textContent = `${fmt(s.stats.totalBytes ?? s.stats.bytes)} no Telegram · capacidade mostrada: 1 EB ∞ em cada unidade`;
+  $('btMontar').classList.toggle('oculto', !unidades.some((u) => !u.montada));
   $('btAbrir').classList.toggle('oculto', !m);
-  $('btDesmontar').classList.toggle('oculto', !m);
+  $('btDesmontar').classList.toggle('oculto', !montadas.length);
   $('letra').disabled = !!m;
   const sel = $('letra');
-  const letras = [...new Set([...(m ? [m.letter] : []), ...s.freeLetters])].sort();
-  const atual = m ? m.letter : (sel.value || s.letter);
+  const letras = [...new Set([...(principal.letra ? [principal.letra] : []), ...s.freeLetters])].sort();
+  const atual = m ? m.letter : (sel.value || principal.letra || s.letter);
+  renderUnidades(s);
   if (sel.dataset.l !== letras.join()) {
     sel.innerHTML = letras.map((L) => `<option value="${L}">${L}:</option>`).join('');
     sel.dataset.l = letras.join();
@@ -128,6 +134,129 @@ function render(s) {
   if (fim) log.scrollTop = log.scrollHeight;
 }
 
+
+// ---------- várias unidades ----------
+let unidadesAssin = '';
+let unidadeEditandoId = null;
+function opcoesLetra(sel, letras, valor) {
+  const lista = [...new Set([...(valor ? [valor] : []), ...letras])].sort();
+  const assin = lista.join();
+  if (sel.dataset.l !== assin) {
+    sel.innerHTML = lista.map((L) => `<option value="${L}">${L}:</option>`).join('');
+    sel.dataset.l = assin;
+  }
+  if (lista.includes(valor)) sel.value = valor;
+  else if (lista.length && !lista.includes(sel.value)) sel.value = lista[lista.length - 1];
+}
+function renderUnidades(s) {
+  const unidades = s.unidades || [];
+  // formulário de criar: letras livres, sem apagar o nome já digitado
+  opcoesLetra($('novaUnidadeLetra'), s.freeLetters || [], (s.freeLetters || []).includes($('novaUnidadeLetra').value) ? $('novaUnidadeLetra').value : '');
+  const assin = JSON.stringify([unidades, s.freeLetters, unidadeEditandoId]);
+  if (assin === unidadesAssin) return;
+  // não redesenha por cima de quem está renomeando ou escolhendo a letra
+  const ativo = document.activeElement;
+  if (unidadeEditandoId && ativo && $('listaUnidades').contains(ativo) && ativo.tagName === 'INPUT') return;
+  unidadesAssin = assin;
+  const el = $('listaUnidades');
+  el.innerHTML = '';
+  if (!unidades.length) { el.innerHTML = '<p class="vazio">Nenhuma unidade ainda.</p>'; return; }
+  for (const u of unidades) {
+    const row = document.createElement('div');
+    row.className = 'unidade' + (u.montada ? ' montada' : '');
+    if (unidadeEditandoId === u.id) {
+      const editar = document.createElement('div');
+      editar.className = 'u-editar';
+      const inp = document.createElement('input');
+      inp.maxLength = 32;
+      inp.value = u.nome;
+      inp.placeholder = 'Novo nome da unidade';
+      inp.setAttribute('aria-label', 'Novo nome da unidade');
+      const salvar = document.createElement('button');
+      salvar.className = 'prim'; salvar.textContent = 'Salvar nome';
+      const cancelar = document.createElement('button');
+      cancelar.className = 'sec'; cancelar.textContent = 'Cancelar';
+      const fazerSalvar = async () => {
+        const nome = inp.value.trim();
+        if (!nome) return toast('Digite um nome para a unidade.', true);
+        const r = await chamar(salvar, 'renomearUnidade', u.id, nome);
+        if (r) {
+          unidadeEditandoId = null; unidadesAssin = '';
+          toast(`Unidade renomeada para "${nome}" por completo.`);
+          if (estado) render(estado);
+        }
+      };
+      salvar.onclick = fazerSalvar;
+      cancelar.onclick = () => { unidadeEditandoId = null; unidadesAssin = ''; if (estado) render(estado); };
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') fazerSalvar();
+        if (e.key === 'Escape') cancelar.onclick();
+      });
+      editar.append(inp, salvar, cancelar);
+      row.appendChild(editar);
+      el.appendChild(row);
+      setTimeout(() => { inp.focus(); inp.select(); }, 30);
+      continue;
+    }
+    const info = document.createElement('div');
+    info.className = 'u-info';
+    const nomeEl = document.createElement('div');
+    nomeEl.className = 'u-nome';
+    nomeEl.textContent = u.letra ? `${u.nome} (${u.letra}:)` : u.nome;
+    const sub = document.createElement('div');
+    sub.className = 'u-sub';
+    sub.textContent = [
+      u.principal ? 'unidade principal' : `pasta ${u.caminho} + canal no Telegram`,
+      u.montada ? 'montada' : 'desmontada',
+      `${u.arquivos.toLocaleString('pt-BR')} arquivo(s) · ${fmt(u.bytes)}`,
+    ].join(' · ');
+    info.append(nomeEl, sub);
+    row.appendChild(info);
+
+    const lblLetra = document.createElement('label');
+    lblLetra.className = 'u-letra';
+    lblLetra.textContent = 'Letra';
+    const selLetra = document.createElement('select');
+    opcoesLetra(selLetra, s.freeLetters || [], u.letra);
+    selLetra.onchange = async () => {
+      const r = await chamar(null, 'trocarLetraUnidade', u.id, selLetra.value);
+      if (r) toast(`"${u.nome}" agora monta em ${selLetra.value}:.`);
+      else { unidadesAssin = ''; if (estado) render(estado); }
+    };
+    selLetra.addEventListener('focus', () => api.letras());
+    lblLetra.appendChild(selLetra);
+    row.appendChild(lblLetra);
+
+    const botao = (texto, classe, fn) => {
+      const b = document.createElement('button');
+      b.className = classe; b.textContent = texto; b.onclick = () => fn(b);
+      row.appendChild(b);
+      return b;
+    };
+    if (u.montada) botao('Abrir', 'sec', (b) => chamar(b, 'abrirUnidade', u.id));
+    if (u.montada) botao('Desmontar', 'sec', async (b) => { if (await chamar(b, 'desmontarUnidade', u.id)) toast(`"${u.nome}" desmontada.`); });
+    else botao('Montar', 'prim', async (b) => { toast(`Montando "${u.nome}"...`); if (await chamar(b, 'montarUnidade', u.id, selLetra.value)) toast(`"${u.nome}" montada em ${selLetra.value}:.`); });
+    botao('Renomear', 'sec', () => { unidadeEditandoId = u.id; unidadesAssin = ''; if (estado) render(estado); });
+    if (!u.principal) botao('Excluir', 'perigo', async (b) => {
+      if (!confirm(`Excluir a unidade "${u.nome}"?\n\nSó a letra sai do Explorador. A pasta, o canal do Telegram e todos os arquivos continuam guardados.`)) return;
+      if (await chamar(b, 'excluirUnidade', u.id)) toast(`Unidade "${u.nome}" excluída. Os arquivos continuam guardados.`);
+    });
+    el.appendChild(row);
+  }
+}
+$('btCriarUnidade').onclick = async () => {
+  const nome = $('novaUnidadeNome').value.trim();
+  if (!nome) return toast('Digite um nome para a nova unidade. Ex.: Jogos', true);
+  toast(`Criando a unidade "${nome}"...`);
+  const r = await chamar($('btCriarUnidade'), 'criarUnidade', nome, $('novaUnidadeLetra').value);
+  if (r) {
+    $('novaUnidadeNome').value = '';
+    toast(`Unidade "${nome}" criada e montada! Abra o Explorador de Arquivos.`);
+  }
+};
+$('novaUnidadeNome').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btCriarUnidade').click(); });
+$('novaUnidadeLetra').addEventListener('focus', () => api.letras());
+
 // ---------- eventos ----------
 document.querySelectorAll('.nav').forEach((b) => b.addEventListener('click', async () => {
   document.querySelectorAll('.nav').forEach((x) => x.classList.toggle('ativo', x === b));
@@ -171,26 +300,26 @@ $('btCodigo').onclick = async () => {
 $('btVoltarTel').onclick = () => { aba = 'tel'; render({ ...estado, status: 'desconectado' }); };
 $('btEntrar').onclick = async () => {
   const r = await chamar($('btEntrar'), 'entrar', $('cod').value);
-  if (r && !r.needPassword) toast('Conectado! Montando a unidade...');
+  if (r && !r.needPassword) toast('Conectado! Montando as unidades...');
   if (r && r.needPassword) setTimeout(() => $('senha').focus(), 50);
 };
 $('btSenha').onclick = async () => {
   const r = await chamar($('btSenha'), 'senha', $('senha').value);
   $('senha').value = '';
-  if (r) toast('Conectado! Montando a unidade...');
+  if (r) toast('Conectado! Montando as unidades...');
 };
 for (const [inp, bt] of [['tel', 'btCodigo'], ['cod', 'btEntrar'], ['senha', 'btSenha']]) {
   $(inp).addEventListener('keydown', (e) => { if (e.key === 'Enter') $(bt).click(); });
 }
 
 $('btMontar').onclick = async () => {
-  toast('Montando a unidade...');
-  if (await chamar($('btMontar'), 'montar', $('letra').value)) toast('Unidade montada! Abra o Explorador de Arquivos.');
+  toast('Montando as unidades...');
+  if (await chamar($('btMontar'), 'montar', $('letra').value)) toast('Unidades montadas! Abra o Explorador de Arquivos.');
 };
-$('btAbrir').onclick = () => api.abrirUnidade();
+$('btAbrir').onclick = () => chamar($('btAbrir'), 'abrirUnidade', 'principal');
 $('btOutraConta').onclick = () => { qrPedido = false; api.pararReconexao(); };
-$('btWinfsp').onclick = async () => { toast('Instalando o WinFsp... confirme a permissão do Windows.'); if (await chamar($('btWinfsp'), 'instalarWinfsp')) toast('WinFsp instalado! A unidade agora aceita arquivos de qualquer tamanho.'); };
-$('btDesmontar').onclick = () => chamar($('btDesmontar'), 'desmontar');
+$('btWinfsp').onclick = async () => { toast('Instalando o WinFsp... confirme a permissão do Windows.'); if (await chamar($('btWinfsp'), 'instalarWinfsp')) toast('WinFsp instalado! As unidades agora aceitam arquivos de qualquer tamanho.'); };
+$('btDesmontar').onclick = async () => { if (await chamar($('btDesmontar'), 'desmontar')) toast('Todas as unidades desmontadas.'); };
 $('letra').addEventListener('focus', () => api.letras());
 
 let pastaCacheEscolhida; // undefined = não mudou; '' = padrão
@@ -227,7 +356,7 @@ $('btSalvarOpc').onclick = async () => {
   const r = await chamar($('btSalvarOpc'), 'salvarOpcoes', o);
   if (!r) return;
   pastaCacheEscolhida = undefined;
-  toast(r.remontar === 'feito' ? 'Opções salvas. A unidade foi remontada com o novo modo.' : r.remontar === 'depois' ? 'Opções salvas. O novo modo vale quando os envios terminarem e a unidade for montada de novo.' : 'Opções salvas.');
+  toast(r.remontar === 'feito' ? 'Opções salvas. As unidades foram remontadas com o novo modo.' : r.remontar === 'depois' ? 'Opções salvas. O novo modo vale quando os envios terminarem e as unidades forem montadas de novo.' : 'Opções salvas.');
   carregarOpcoes();
 };
 
@@ -264,7 +393,7 @@ $('btBackup').onclick = async () => { if (await chamar($('btBackup'), 'backup'))
 $('btDados').onclick = () => api.abrirDados();
 $('btLimparPrevias').onclick = async () => { if (await chamar($('btLimparPrevias'), 'limparPrevias')) toast('Cache de carregamento limpo.'); };
 $('btSair').onclick = async () => {
-  if (!confirm('Sair da conta? A unidade será desmontada. Os arquivos continuam no canal do Telegram.')) return;
+  if (!confirm('Sair da conta? As unidades serão desmontadas. Os arquivos continuam nos canais do Telegram.')) return;
   await chamar($('btSair'), 'sair');
 };
 

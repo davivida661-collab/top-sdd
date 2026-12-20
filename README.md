@@ -3,10 +3,10 @@
 <h1 align="center">TOP-SDD ∞</h1>
 
 <p align="center"><b>Transforme o Telegram em um HD gigante no Windows.</b><br>
-Uma letra de unidade no Explorador de Arquivos, com tudo guardado em canais privados da sua própria conta do Telegram.</p>
+Várias unidades no Explorador de Arquivos, cada uma com nome e letra próprios, com tudo guardado em canais privados da sua própria conta do Telegram.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-1.0.0-22E1FF?style=for-the-badge" alt="Versão 1.0.0">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-1.1.0-22E1FF?style=for-the-badge" alt="Versão 1.1.0">
   <img src="https://img.shields.io/badge/capacidade_mostrada-1_EB-3DFF9A?style=for-the-badge" alt="Capacidade mostrada de 1 EB">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2B2B2B?style=for-the-badge&logo=windows" alt="Windows 10 e 11">
   <img src="https://img.shields.io/badge/idioma-pt--BR-FFD34D?style=for-the-badge" alt="Português do Brasil">
@@ -20,7 +20,8 @@ Uma letra de unidade no Explorador de Arquivos, com tudo guardado em canais priv
 
 O **top-sdd** mantém compatibilidade com instalações anteriores: o canal privado antigo é encontrado e renomeado para **TOP-SDD**, o índice antigo é lido e login/configuração locais são migrados.
 
-- **Capacidade mostrada 1024x maior:** de 1 PB para **1 EB**.
+- **Várias unidades renomeáveis:** crie quantas quiser (ex.: Jogos (J:), Filmes (F:), Backup (B:)), cada uma com nome e letra próprios, montadas juntas ao abrir. Renomear troca o nome por completo — no Explorador, no app, na pasta da raiz e no canal privado do Telegram; excluir uma unidade tira só a letra, sem apagar arquivos. Pasta que já existe pode virar unidade sem mover nada.
+- **Capacidade mostrada 1024x maior:** de 1 PB para **1 EB** em cada unidade.
 - **Arquivos sem limite prático de tamanho total:** partes de 1,9 GB, ou **3,9 GB no Telegram Premium** (opcional).
 - **Lixeira recuperável:** apagar move para `TOP-SDD Lixeira`; apagar dentro dela é definitivo.
 - **Versões infinitas:** substituir um arquivo guarda a versão anterior em `TOP-SDD Versões`.
@@ -33,12 +34,12 @@ O **top-sdd** mantém compatibilidade com instalações anteriores: o canal priv
 
 ## Recursos mantidos
 
-Login por QR Code/telefone com 2FA e login salvo; unidade no Explorador; envio direto sem encher o C: ou com cache; criptografia opcional AES-256; pastas da raiz viram canais privados; sincronização de conversas sem reenviar; vários computadores com mesclagem do índice; ícones/miniaturas rápidos; bandeja e registro.
+Login por QR Code/telefone com 2FA e login salvo; várias unidades renomeáveis no Explorador; envio direto sem encher o C: ou com cache; criptografia opcional AES-256; pastas da raiz viram canais privados; sincronização de conversas sem reenviar; vários computadores com mesclagem do índice; ícones/miniaturas rápidos; bandeja e registro.
 
 ## Como funciona
 
 ```text
-Explorador do Windows ──► unidade TOP-SDD (WinFsp + rclone)
+Explorador do Windows ──► unidades TOP-SDD/Jogos/Filmes... (WinFsp + rclone)
                               │ WebDAV em 127.0.0.1 (porta aleatória + token)
                               ▼
                      servidor local (src/webdav.js)
@@ -82,6 +83,7 @@ Registre seu próprio app em my.telegram.org; não use chaves de apps oficiais.
 | `src/index-store.js` | índice, pastas internas, estatísticas e `.bak` |
 | `src/biblioteca.js` | busca, favoritos, pastas inteligentes, saúde e catálogo |
 | `src/sync.js`, `src/pastas.js` | conversas sincronizadas e pastas = canais |
+| `src/unidades.js`, `src/mount.js` | várias unidades renomeáveis e montagem de cada letra |
 | `src/previas.js`, `src/miniaturas.js` | prévias e ícones/miniaturas |
 | `src/cifra.js` | criptografia opcional AES-256 |
 

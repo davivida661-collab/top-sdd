@@ -15,6 +15,8 @@ const { importarConversas, mesclarIndices } = require('./sync');
 const { Pastas } = require('./pastas');
 const { Miniaturas } = require('./miniaturas');
 const cifra = require('./cifra');
+const { ID_PRINCIPAL, validarNomeUnidade, validarLetra, metaUnidades, listarUnidades, acharUnidade, nomeEmUso, novoId } = require('./unidades');
+const { keyOf: chaveCaminho, baseOf: nomeBase } = require('./index-store');
 
 function normalizaTelefone(p) {
   let s = String(p || '').trim();
@@ -57,8 +59,11 @@ class Engine {
     this.tg = null;
     this.index = new IndexStore(path.join(dataDir, 'indice.json'));
     this.server = null;
+    this.rclonePath = rclonePath;
     this.mounter = new Mounter({ rclonePath, cacheDir: path.join(this._pastaCache(), 'cache'), log: this.log });
-    this.mounter.onUnexpectedExit = () => { this.miniaturas.parar(); this.log('A unidade foi desmontada inesperadamente.'); this._emit(); };
+    this.mounters = new Map([[ID_PRINCIPAL, this.mounter]]); // id da unidade -> Mounter
+    this._montadas = new Map(); // id -> {letter, mode, nome, caminho} do que está montado agora
+    this.mounter.onUnexpectedExit = () => this._aoDesmontarInesperado(ID_PRINCIPAL);
     this.miniaturas = new Miniaturas({ dir: dataDir, index: this.index, letra: () => (this.mounter.mode === 'rclone' ? this.mounter.letter : null), log: this.log, onChange: () => this._emit() });
     this.user = null;
     // reconectando | desconectado | aguardando-qr | aguardando-codigo | aguardando-senha | conectado | montado
@@ -73,7 +78,7 @@ class Engine {
   _pastaCache() { return this.config.pastaCache || this.dataDir; }
   _limitePrevias() { const mb = this.config.cachePreviasMB; return mb === undefined || mb === null ? 1024 : Math.max(0, Number(mb) || 0); }
 
-  async refreshLetters() { this._letters = await freeLetters(this.mounter.letter); this._emit(); return this._letters; }
+  async refreshLetters() { this._letters = await freeLetters([...this._montadas.values()].map((m) => m.letter)); this._emit(); return this._letters; }
 
   _emit() { clearTimeout(this._emitT); this._emitT = setTimeout(() => this.onState(this.state()), 100); }
 
@@ -87,8 +92,9 @@ class Engine {
       phone: this._phone || '',
       qr: this.qr,
       channel: this.config.channel ? { title: this.config.channel.title } : null,
-      mounted: this.mounter.letter ? { letter: this.mounter.letter, mode: this.mounter.mode } : null,
-      letter: this.config.letter || 'T',
+      mounted: this._montadas.has(ID_PRINCIPAL) ? { id: ID_PRINCIPAL, nome: this._montadas.get(ID_PRINCIPAL).nome, letter: this._montadas.get(ID_PRINCIPAL).letter, mode: this._montadas.get(ID_PRINCIPAL).mode } : null,
+      unidades: this._unidadesInfo(s),
+      letter: (this.config.unidadeLetras && this.config.unidadeLetras[ID_PRINCIPAL]) || this.config.letter || 'T',
       cacheSizeGB: this.config.cacheSizeGB || 10,
       capacidade: CAPACIDADE,
       lixeira: this.config.lixeira !== false,
@@ -337,6 +343,7 @@ class Engine {
     this.config.channel = { id: ch.id, hash: ch.hash, title: ch.title || this.config.channel?.title || 'TOP-SDD' };
     this.saveConfig(this.config);
     await this._loadIndex(ch.created);
+    this._reconciliarUnidades();
     this._carregarChave();
     if (this.index.meta.cifra && !this.tg.chave) this.log('Esta conta tem arquivos cifrados: digite a senha em Opções > Criptografia para abri-los neste computador.');
     this.status = 'conectado';
@@ -384,6 +391,7 @@ class Engine {
     const depois = this.index.stats().files;
     this.log(`Mudanças de outro computador aplicadas (${depois - antes >= 0 ? '+' : ''}${depois - antes} arquivos).`);
     this._emit();
+    this._verificarMontagens().catch((e) => this.log('Unidades:', e.message));
   }
 
   _serial(fn) {
@@ -526,6 +534,8 @@ class Engine {
       await this.pastas.detectar();
       await this.pastas.importar();
       if (completo) await this.pastas.verificarApagados();
+      this._reconciliarUnidades();
+      await this._verificarMontagens();
       this._emit();
     });
   }
@@ -553,43 +563,426 @@ class Engine {
       index: this.index, storage: this.tg, token: this.token, log: this.log, onActivity: () => this._emit(),
       partSize: Math.round(this._parteGB() * 1024 * 1024 * 1024),
       lixeira: this.config.lixeira !== false, versoes: this.config.versoes !== false,
-      ganchos: { chaveCifra: () => (this.config.cifrar && this.tg && this.tg.chave) || null, podeAbrirCifrado: () => !!(this.tg && this.tg.chave), canalPara: (p) => pa.canalPara(p), aoCriarPasta: (p) => pa.aoCriarPasta(p), aoMover: (a, b, c) => pa.aoMover(a, b, c), antesDeApagar: (p) => pa.antesDeApagar(p), aoListar: (arqs) => { if (this.tg) this.tg.preaquecer(arqs); this.miniaturas.priorizar(arqs); } },
+      ganchos: { nomeRaiz: () => metaUnidades(this.index).principalNome, ehRaizUnidade: (p) => this._ehRaizUnidade(p), chaveCifra: () => (this.config.cifrar && this.tg && this.tg.chave) || null, podeAbrirCifrado: () => !!(this.tg && this.tg.chave), canalPara: (p) => pa.canalPara(p), aoCriarPasta: (p) => pa.aoCriarPasta(p), aoMover: (a, b, c) => { pa.aoMover(a, b, c); this._aposMoverPasta(a, b, c); }, antesDeApagar: (p) => pa.antesDeApagar(p), aoListar: (arqs) => { if (this.tg) this.tg.preaquecer(arqs); this.miniaturas.priorizar(arqs); } },
     });
     await this.server.listen(0);
     this.log('Servidor local pronto na porta', this.server.port);
   }
 
-  async mount(letter) {
-    if (!this.server) throw new Error('Conecte ao Telegram primeiro.');
-    if (this.mounter.letter) return this.state();
-    if (letter) { this.config.letter = letter; this.saveConfig(this.config); }
-    else {
-      // automático: usa a letra salva (padrão T) ou a primeira livre a partir do fim
-      const livres = await freeLetters();
-      const pref = this.config.letter || 'T';
-      if (!livres.includes(pref) && livres.length) { this.config.letter = livres.includes('T') ? 'T' : livres[livres.length - 1]; this.saveConfig(this.config); }
+  // ---------- Várias unidades, cada uma com nome e letra próprios ----------
+  _cacheDirUnidade(id) {
+    return id === ID_PRINCIPAL
+      ? path.join(this._pastaCache(), 'cache')
+      : path.join(this._pastaCache(), 'cache-unidades', id);
+  }
+
+  _mounterDe(id) {
+    let m = this.mounters.get(id);
+    if (!m) {
+      m = new Mounter({ rclonePath: this.rclonePath, cacheDir: this._cacheDirUnidade(id), log: this.log });
+      m.onUnexpectedExit = () => this._aoDesmontarInesperado(id);
+      this.mounters.set(id, m);
     }
-    const r = await this.mounter.mount({ letter: this.config.letter || 'T', port: this.server.port, token: this.token, label: 'TOP-SDD', cacheSizeGB: this.config.cacheSizeGB, comCache: this.config.modoEnvio === 'cache', velocidade: this.config.velocidade });
-    this.status = 'montado';
-    if (r.mode === 'rclone' && this.config.miniaturas !== false) this.miniaturas.iniciar();
-    this._limparDisco(r.mode === 'rclone' && this.config.modoEnvio === 'cache');
-    this.log(`Unidade ${r.letter}: montada (${r.mode === 'rclone' ? 'modo completo' : 'modo nativo'}).`);
+    return m;
+  }
+
+  _aoDesmontarInesperado(id) {
+    const info = this._montadas.get(id);
+    this._montadas.delete(id);
+    if (id === ID_PRINCIPAL) this.miniaturas.parar();
+    this._atualizarStatusMontagem();
+    this.log(`A unidade ${info ? `"${info.nome}" (${info.letter}:)` : ''} foi desmontada inesperadamente.`);
+    this._emit();
+    this.refreshLetters().catch(() => {});
+  }
+
+  _atualizarStatusMontagem() {
+    if (this.status === 'montado' || this.status === 'conectado') {
+      this.status = this._montadas.size ? 'montado' : 'conectado';
+    }
+  }
+
+  _ehRaizUnidade(p) {
+    return listarUnidades(this.index, this.config).some((u) => !u.principal && chaveCaminho(u.caminho) === chaveCaminho(p));
+  }
+
+  /**
+   * A pasta/canal de uma unidade pode ter sido renomeada pelo Explorador ou
+   * pelo Telegram: traz o nome novo para a definição da unidade.
+   */
+  _reconciliarUnidades() {
+    const u = metaUnidades(this.index);
+    let mudou = false;
+    for (const x of u.lista) {
+      if (x.apagada) continue;
+      const entrada = (x.canalId && this.pastas.porCanal(x.canalId)) || this.pastas.entrada(x.caminho);
+      if (!entrada) continue;
+      if (entrada.ref && String(x.canalId || '') !== String(entrada.ref.id)) { x.canalId = String(entrada.ref.id); mudou = true; }
+      if (!entrada.off && entrada.path && (chaveCaminho(x.caminho) !== chaveCaminho(entrada.path) || x.nome !== nomeBase(entrada.path))) {
+        x.caminho = entrada.path;
+        x.nome = nomeBase(entrada.path);
+        x.at = Date.now();
+        mudou = true;
+      }
+    }
+    if (mudou) this.index.changed();
+    return mudou;
+  }
+
+  /** Informações das unidades para a tela (nome, letra, montada, arquivos). */
+  _unidadesInfo(stats) {
+    this._reconciliarUnidades();
+    const porTopo = new Map();
+    for (const n of this.index.nodes.values()) {
+      if (n.type !== 'file') continue;
+      const seg = n.path.split('/')[1];
+      if (!seg) continue;
+      const k = chaveCaminho('/' + seg);
+      const atual = porTopo.get(k) || { arquivos: 0, bytes: 0 };
+      atual.arquivos++;
+      atual.bytes += n.size || 0;
+      porTopo.set(k, atual);
+    }
+    return listarUnidades(this.index, this.config).map((u) => {
+      const montada = this._montadas.get(u.id) || null;
+      const uso = u.principal
+        ? { arquivos: stats ? stats.files : 0, bytes: stats ? (stats.totalBytes ?? stats.bytes) : 0 }
+        : (porTopo.get(chaveCaminho(u.caminho)) || { arquivos: 0, bytes: 0 });
+      return {
+        id: u.id, nome: u.nome, caminho: u.caminho, principal: u.principal,
+        letra: montada ? montada.letter : (u.letra || ''),
+        montada: !!montada, mode: montada ? montada.mode : null,
+        arquivos: uso.arquivos, bytes: uso.bytes,
+      };
+    });
+  }
+
+  unidades() { return this._unidadesInfo(this.index.stats()); }
+
+  _salvarLetra(id, letra) {
+    if (!this.config.unidadeLetras || typeof this.config.unidadeLetras !== 'object') this.config.unidadeLetras = {};
+    if (letra) this.config.unidadeLetras[id] = letra;
+    else delete this.config.unidadeLetras[id];
+    if (id === ID_PRINCIPAL && letra) this.config.letter = letra; // compatibilidade
+    this.saveConfig(this.config);
+  }
+
+  async _letraLivrePara(unidade) {
+    const livres = await freeLetters([...this._montadas.values()].map((m) => m.letter));
+    if (!livres.length) throw new Error('Não há letra livre entre D: e Z: para montar outra unidade.');
+    const inicial = unidade.nome.replace(/[^A-Za-z]/g, '').charAt(0).toUpperCase();
+    if (inicial >= 'D' && livres.includes(inicial)) return inicial;
+    return livres[livres.length - 1];
+  }
+
+  /** Monta uma unidade (principal ou extra) na letra dela. */
+  async montarUnidade(id, letraPedida, { automatico = false } = {}) {
+    if (!this.server) throw new Error('Conecte ao Telegram primeiro.');
+    this._reconciliarUnidades();
+    const unidade = acharUnidade(this.index, this.config, id);
+    if (!unidade) throw new Error('Unidade não encontrada.');
+    const mounter = this._mounterDe(id);
+    if (mounter.letter) return this.state();
+
+    let letra = letraPedida ? validarLetra(letraPedida) : (unidade.letra ? validarLetra(unidade.letra) : '');
+    const ocupadaPorOutra = [...this._montadas.entries()].find(([outroId, m]) => outroId !== id && m.letter === letra);
+    if (letra && ocupadaPorOutra) throw new Error(`A letra ${letra}: já está sendo usada pela unidade "${ocupadaPorOutra[1].nome}".`);
+    if (!letra) letra = await this._letraLivrePara(unidade);
+
+    if (!unidade.principal) {
+      const node = this.index.get(unidade.caminho);
+      if (node && node.type !== 'dir') throw new Error(`Existe um arquivo chamado "${unidade.nome}" na raiz. Renomeie ele primeiro.`);
+      if (!node) this.index.mkdir(unidade.caminho);
+      // canal privado da unidade (cria na primeira vez, religa se tinha saído)
+      try {
+        const entrada = await this.pastas.garantirCanal(unidade.caminho);
+        if (entrada && entrada.ref) {
+          const meta = metaUnidades(this.index).lista.find((x) => x.id === id);
+          if (meta && String(meta.canalId || '') !== String(entrada.ref.id)) { meta.canalId = String(entrada.ref.id); this.index.changed(); }
+        }
+      } catch (e) { this.log(`Canal da unidade "${unidade.nome}":`, e.errorMessage || e.message); }
+    }
+
+    let r;
+    try {
+      r = await mounter.mount({
+        letter: letra, port: this.server.port, token: this.token, label: unidade.nome,
+        caminho: unidade.caminho, cacheSizeGB: this.config.cacheSizeGB,
+        comCache: this.config.modoEnvio === 'cache', velocidade: this.config.velocidade,
+      });
+    } catch (e) {
+      // Montagem automática: se a letra guardada foi ocupada por outro
+      // programa, usa outra letra livre em vez de ficar sem unidade.
+      if (automatico && /já está em uso/.test(e.message)) {
+        const outra = await this._letraLivrePara(unidade);
+        if (outra !== letra) {
+          this.log(`A letra ${letra}: está ocupada; montando "${unidade.nome}" em ${outra}:.`);
+          return this.montarUnidade(id, outra, { automatico });
+        }
+      }
+      throw e;
+    }
+    this._montadas.set(id, { letter: r.letter, mode: r.mode, nome: unidade.nome, caminho: unidade.caminho });
+    this._salvarLetra(id, r.letter);
+    this._atualizarStatusMontagem();
+    if (id === ID_PRINCIPAL && r.mode === 'rclone' && this.config.miniaturas !== false) this.miniaturas.iniciar();
+    this._limparDisco(mounter, r.mode === 'rclone' && this.config.modoEnvio === 'cache');
+    this.log(`Unidade "${unidade.nome}" (${r.letter}:) montada (${r.mode === 'rclone' ? 'modo completo' : 'modo nativo'}).`);
+    this._emit();
+    this.refreshLetters().catch(() => {});
+    return this.state();
+  }
+
+  /** Monta todas as unidades (principal primeiro). Uma que falhar não impede as outras. */
+  async montarTodas() {
+    if (!this.server) throw new Error('Conecte ao Telegram primeiro.');
+    const erros = [];
+    for (const u of listarUnidades(this.index, this.config)) {
+      if (this._montadas.has(u.id)) continue;
+      try { await this.montarUnidade(u.id, null, { automatico: true }); }
+      catch (e) { erros.push(e); this.log(`Não consegui montar a unidade "${u.nome}":`, e.message); }
+    }
+    this._emit();
+    if (erros.length && !this._montadas.size) throw erros[0];
+    return this.state();
+  }
+
+  /** Compatibilidade: montar a unidade principal. */
+  async mount(letter) { return this.montarUnidade(ID_PRINCIPAL, letter, { automatico: !letter }); }
+
+  async desmontarUnidade(id) {
+    const info = this._montadas.get(id);
+    const mounter = this.mounters.get(id);
+    if (id === ID_PRINCIPAL) this.miniaturas.parar();
+    if (mounter) await mounter.unmount();
+    this._montadas.delete(id);
+    this._atualizarStatusMontagem();
+    if (info) this.log(`Unidade "${info.nome}" (${info.letter}:) desmontada.`);
+    this._emit();
+    this.refreshLetters().catch(() => {});
+    return this.state();
+  }
+
+  /** Desmonta todas as unidades. */
+  async unmount() {
+    const ids = [...this._montadas.keys()];
+    if (!ids.length && this.mounter.letter) ids.push(ID_PRINCIPAL);
+    for (const id of ids) await this.desmontarUnidade(id);
+    if (!ids.length) { this._atualizarStatusMontagem(); this._emit(); }
+    return this.state();
+  }
+
+  async _remontarUnidade(id) {
+    const info = this._montadas.get(id);
+    if (!info) return;
+    await this.desmontarUnidade(id);
+    await this.montarUnidade(id, info.letter);
+  }
+
+  /**
+   * Se uma unidade montada foi renomeada (pelo Explorador, pelo Telegram ou
+   * por outro computador), remonta ela para o nome novo valer na letra.
+   */
+  async _verificarMontagens() {
+    if (this._verificandoMontagens) return;
+    this._verificandoMontagens = true;
+    try {
+      this._reconciliarUnidades();
+      for (const [id, info] of [...this._montadas.entries()]) {
+        const atual = acharUnidade(this.index, this.config, id);
+        if (!atual) { await this.desmontarUnidade(id); continue; }
+        if (atual.nome !== info.nome || chaveCaminho(atual.caminho) !== chaveCaminho(info.caminho)) {
+          this.log(`Unidade renomeada para "${atual.nome}": remontando em ${info.letter}:.`);
+          await this._remontarUnidade(id).catch((e) => this.log('Não consegui remontar a unidade renomeada:', e.message));
+        }
+      }
+    } finally { this._verificandoMontagens = false; }
+  }
+
+  _aposMoverPasta(from, to, copia) {
+    if (copia) return;
+    clearTimeout(this._tVerificarMontagens);
+    this._tVerificarMontagens = setTimeout(() => {
+      this._verificarMontagens().catch((e) => this.log('Unidades:', e.message));
+    }, 600);
+  }
+
+  /** Cria uma unidade nova (pasta + canal privado + letra). Pasta que já existe é aproveitada. */
+  async criarUnidade(nome, letraPedida) {
+    if (!this.server) throw new Error('Conecte ao Telegram primeiro.');
+    const nomeLimpo = validarNomeUnidade(nome);
+    if (nomeEmUso(this.index, this.config, nomeLimpo)) throw new Error(`Já existe uma unidade chamada "${nomeLimpo}".`);
+    const caminho = '/' + nomeLimpo;
+    const existente = this.index.get(caminho);
+    if (existente && existente.type !== 'dir') throw new Error(`Existe um arquivo chamado "${nomeLimpo}" na raiz. Renomeie ele primeiro.`);
+    const letra = letraPedida ? validarLetra(letraPedida) : '';
+    if (letra && [...this._montadas.values()].some((m) => m.letter === letra)) {
+      throw new Error(`A letra ${letra}: já está sendo usada por outra unidade.`);
+    }
+    const id = novoId();
+    metaUnidades(this.index).lista.push({ id, nome: nomeLimpo, caminho, letra: letra || undefined, at: Date.now() });
+    if (existente) this.index.changed(); else this.index.mkdir(caminho);
+    if (letra) this._salvarLetra(id, letra);
+    this.pastas.aoCriarPasta(caminho);
+    this.log(existente
+      ? `Pasta "${nomeLimpo}" virou uma unidade (os arquivos dela continuam onde estão).`
+      : `Unidade "${nomeLimpo}" criada.`);
+    try {
+      await this.montarUnidade(id, letra || null);
+    } catch (e) {
+      this._emit();
+      throw new Error(`A unidade "${nomeLimpo}" foi criada, mas não montou: ${e.message}`);
+    }
+    return this.state();
+  }
+
+  _renomearFavoritos(de, para) {
+    const favoritos = this.index.meta.favoritos;
+    if (!favoritos) return;
+    for (const [k, f] of Object.entries(favoritos)) {
+      if (!f || !f.path) continue;
+      if (chaveCaminho(f.path) === chaveCaminho(de) || chaveCaminho(f.path).startsWith(chaveCaminho(de) + '/')) {
+        delete favoritos[k];
+        f.path = para + f.path.slice(de.length);
+        favoritos[chaveCaminho(f.path)] = f;
+      }
+    }
+  }
+
+  /**
+   * Renomeia a unidade por completo: nome no Explorador e no app; nas extras,
+   * também a pasta na raiz e o canal privado no Telegram.
+   */
+  async renomearUnidade(id, novoNome) {
+    const unidade = acharUnidade(this.index, this.config, id);
+    if (!unidade) throw new Error('Unidade não encontrada.');
+    const nome = validarNomeUnidade(novoNome, { permitirInterno: unidade.principal });
+    if (nome === unidade.nome) return this.state();
+    if (nomeEmUso(this.index, this.config, nome, id)) throw new Error(`Já existe uma unidade chamada "${nome}".`);
+    const info = this._montadas.get(id);
+    const letra = info ? info.letter : null;
+
+    if (unidade.principal) {
+      const meta = metaUnidades(this.index);
+      meta.principalNome = nome;
+      meta.principalAt = Date.now();
+      this.index.changed();
+      this.log(`Unidade principal renomeada para "${nome}".`);
+      if (info) await this._remontarUnidade(id);
+      this._emit();
+      return this.state();
+    }
+
+    const de = unidade.caminho;
+    const para = '/' + nome;
+    const destino = this.index.get(para);
+    if (destino && chaveCaminho(para) !== chaveCaminho(de)) {
+      throw new Error(`Já existe ${destino.type === 'dir' ? 'uma pasta' : 'um arquivo'} chamado "${nome}" na raiz.`);
+    }
+    if (info) await this.desmontarUnidade(id);
+    try {
+      if (!this.index.get(de)) this.index.mkdir(de);
+      this.index.move(de, para, false);
+      this.pastas.aoMover(de, para, false); // renomeia o canal privado junto
+      const meta = metaUnidades(this.index).lista.find((x) => x.id === id);
+      if (meta) { meta.nome = nome; meta.caminho = para; meta.at = Date.now(); }
+      this._renomearFavoritos(de, para);
+      this.index.changed();
+    } catch (e) {
+      if (info) await this.montarUnidade(id, letra).catch(() => {});
+      throw e;
+    }
+    this.log(`Unidade renomeada para "${nome}" (pasta e canal do Telegram também).`);
+    if (info) await this.montarUnidade(id, letra);
     this._emit();
     return this.state();
   }
 
+  /** Troca a letra da unidade (remonta na hora se estiver montada). */
+  async trocarLetraUnidade(id, letraPedida) {
+    const unidade = acharUnidade(this.index, this.config, id);
+    if (!unidade) throw new Error('Unidade não encontrada.');
+    const letra = validarLetra(letraPedida);
+    const info = this._montadas.get(id);
+    if (info && info.letter === letra) return this.state();
+    if ([...this._montadas.entries()].some(([outroId, m]) => outroId !== id && m.letter === letra)) {
+      throw new Error(`A letra ${letra}: já está sendo usada por outra unidade.`);
+    }
+    if (!info) {
+      this._salvarLetra(id, letra);
+      const meta = metaUnidades(this.index).lista.find((x) => x.id === id);
+      if (meta) { meta.letra = letra; this.index.changed(); }
+      this.log(`Unidade "${unidade.nome}" vai montar em ${letra}:.`);
+      this._emit();
+      return this.state();
+    }
+    const antiga = info.letter;
+    await this.desmontarUnidade(id);
+    try {
+      await this.montarUnidade(id, letra);
+    } catch (e) {
+      await this.montarUnidade(id, antiga).catch(() => {});
+      throw e;
+    }
+    return this.state();
+  }
+
+  /**
+   * Exclui a unidade (só a letra/definição). A pasta, o canal e os arquivos
+   * continuam guardados e aparecem na unidade principal.
+   */
+  async excluirUnidade(id) {
+    if (id === ID_PRINCIPAL) throw new Error('A unidade principal não pode ser excluída, mas pode ser renomeada.');
+    const unidade = acharUnidade(this.index, this.config, id);
+    if (!unidade) throw new Error('Unidade não encontrada.');
+    if (this._montadas.has(id)) await this.desmontarUnidade(id);
+    const meta = metaUnidades(this.index).lista.find((x) => x.id === id);
+    if (meta) { meta.apagada = true; meta.at = Date.now(); }
+    this._salvarLetra(id, '');
+    this.index.changed();
+    this.log(`Unidade "${unidade.nome}" excluída. A pasta e os arquivos continuam guardados na unidade principal e no canal do Telegram.`);
+    this._emit();
+    return this.state();
+  }
+
+  /** Letra montada de uma unidade (null se desmontada). */
+  letraDaUnidade(id) {
+    const info = this._montadas.get(id);
+    return info ? info.letter : null;
+  }
+
+  /**
+   * Para abrir um caminho do índice no Explorador: escolhe a unidade montada
+   * mais específica que contém o caminho e devolve letra + caminho relativo.
+   */
+  destinoNoExplorador(p) {
+    const caminho = String(p || '/').replace(/\\/g, '/');
+    let melhor = null;
+    for (const u of listarUnidades(this.index, this.config)) {
+      const info = this._montadas.get(u.id);
+      if (!info) continue;
+      if (u.principal) { if (!melhor) melhor = { letra: info.letter, rel: caminho, nome: u.nome }; continue; }
+      if (chaveCaminho(caminho) === chaveCaminho(u.caminho) || chaveCaminho(caminho).startsWith(chaveCaminho(u.caminho) + '/')) {
+        const rel = caminho.slice(u.caminho.length) || '/';
+        if (!melhor || u.caminho.length > (melhor.tam || 0)) melhor = { letra: info.letter, rel, nome: u.nome, tam: u.caminho.length };
+      }
+    }
+    return melhor;
+  }
+
   /** Libera espaço: caches antigos do rclone e arquivos temporários de versões anteriores. */
-  async _limparDisco(emUso) {
+  async _limparDisco(mounter, emUso) {
     try {
       // no modo com cache, a pasta da montagem atual é a mais nova: mantém só ela
       let manter = null;
       if (emUso) {
-        const d = path.join(this.mounter.cacheDir, 'vfs');
+        const d = path.join(mounter.cacheDir, 'vfs');
         const ps = await fs.promises.readdir(d).catch(() => []);
         let maior = 0;
         for (const p of ps) { const st = await fs.promises.stat(path.join(d, p)).catch(() => null); if (st && st.mtimeMs > maior) { maior = st.mtimeMs; manter = p; } }
       }
-      const dirs = new Set([path.join(this.mounter.cacheDir), path.join(this.dataDir, 'cache')]);
+      const dirs = new Set([path.join(mounter.cacheDir)]);
+      if (mounter === this.mounter) dirs.add(path.join(this.dataDir, 'cache'));
       let total = { apagados: 0, bytes: 0, mantidas: 0 };
       for (const d of dirs) { const r = await limparCacheAntigo(d, manter); total.apagados += r.apagados; total.bytes += r.bytes; total.mantidas += r.mantidas; }
       if (total.apagados) this.log(`Espaço liberado no disco: ${(total.bytes / 1073741824).toFixed(1).replace('.', ',')} GB de cache antigo apagados.`);
@@ -598,13 +991,6 @@ class Engine {
     } catch (e) { this.log('Não consegui limpar o cache antigo:', e.message); }
   }
 
-  async unmount() {
-    this.miniaturas.parar();
-    await this.mounter.unmount();
-    if (this.status === 'montado') this.status = 'conectado';
-    this.log('Unidade desmontada.');
-    this._emit();
-  }
 
   async limparPrevias() {
     if (this.tg && this.tg.previas) await this.tg.previas.limpar();
@@ -679,7 +1065,7 @@ class Engine {
       if ((this.config.pastaCache || '') !== nova) {
         if (nova) fs.mkdirSync(nova, { recursive: true });
         this.config.pastaCache = nova || undefined;
-        this.mounter.cacheDir = path.join(this._pastaCache(), 'cache');
+        for (const [uid, m] of this.mounters) m.cacheDir = this._cacheDirUnidade(uid);
         if (this.tg && this.tg.previas) { this.tg.previas.limpar().catch(() => {}); }
         remontar = remontar || this.config.modoEnvio === 'cache';
         this._trocarPrevias = true;
@@ -714,7 +1100,7 @@ class Engine {
       }
     }
     this._emit();
-    return remontar && !!this.mounter.letter;
+    return remontar && this._montadas.size > 0;
   }
 
   _scheduleBackup() {
@@ -759,7 +1145,7 @@ class Engine {
   async logout() {
     await this.shutdown();
     if (this.tg) { await this.tg.connect().catch(() => {}); await this.tg.logout(); await this.tg.disconnect(); }
-    this.config.session = ''; this.config.channel = null; this.config.lastBackupMsgId = null; this.config.chaveCifra = ''; this.config.cifrar = false;
+    this.config.session = ''; this.config.channel = null; this.config.unidadeLetras = this.config.letter ? { [ID_PRINCIPAL]: this.config.letter } : {}; this.config.lastBackupMsgId = null; this.config.chaveCifra = ''; this.config.cifrar = false;
     if (this.tg) this.tg.chave = null;
     this.saveConfig(this.config);
     try { fs.rmSync(path.join(this.dataDir, 'indice.json'), { force: true }); } catch {}
@@ -774,11 +1160,11 @@ class Engine {
   async shutdown() {
     this._pararTimers();
     this.miniaturas.parar();
-    await this.mounter.unmount().catch(() => {});
+    await this.unmount().catch(() => {});
     if (this.index.rev && this._backupTimer) { clearTimeout(this._backupTimer); this._backupTimer = null; await this.backupNow().catch(() => {}); }
     try { this.index.saveNow(); } catch {}
     if (this.server) { await this.server.close(); this.server = null; }
-    if (this.status === 'montado') this.status = 'conectado';
+    this._atualizarStatusMontagem();
   }
 }
 

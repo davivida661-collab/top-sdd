@@ -132,3 +132,16 @@ details summary { cursor: pointer; color: var(--ciano); font-size: 13px; margin-
 .categoria { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; font-size: 13px; }
 .categoria .tag { color: var(--suave); }
 .categoria .barra { grid-column: 1 / -1; height: 6px; }
+
+/* várias unidades */
+.unidades { display: flex; flex-direction: column; gap: 8px; }
+.unidade { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--fundo); border: 1px solid var(--borda); border-radius: 12px; padding: 12px; }
+.unidade.montada { border-color: #3dff9a55; }
+.unidade .u-info { flex: 1 1 220px; min-width: 0; }
+.unidade .u-nome { font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unidade .u-sub { color: var(--suave); font-size: 12px; }
+.unidade .u-letra { flex-direction: row; align-items: center; gap: 6px; }
+.unidade .u-letra select { width: 76px; padding: 8px; }
+.unidade button { padding: 8px 12px; font-size: 13px; }
+.unidade .u-editar { display: flex; gap: 8px; flex: 1 1 320px; flex-wrap: wrap; }
+.unidade .u-editar input { flex: 1 1 200px; }
