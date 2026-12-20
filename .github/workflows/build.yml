@@ -75,10 +75,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0
-          name: TOP-SDD 1.1.0
+          tag_name: v1.1.1
+          name: TOP-SDD 1.1.1
           body: |
-            TOP-SDD 1.1.0 — Telegram como HD gigante no Windows, agora com várias unidades.
+            TOP-SDD 1.1.1 — correção do modo sem WinFsp (erro 1223 pedindo usuário).
+            - Sem WinFsp a unidade monta sem pedir usuário/senha
+            - Instalação do WinFsp pede permissão do Windows e tenta de novo a cada abert
 
             - Várias unidades com nome e letra próprios (ex.: Jogos (J:), Filmes (F:))
             - Renomear a unidade troca o nome por completo: Explorador, app, pasta e canal do Telegram
