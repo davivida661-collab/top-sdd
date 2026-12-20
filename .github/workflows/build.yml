@@ -75,12 +75,13 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.1
-          name: TOP-SDD 1.1.1
+          tag_name: v1.1.2
+          name: TOP-SDD 1.1.2
           body: |
-            TOP-SDD 1.1.1 — correção do modo sem WinFsp (erro 1223 pedindo usuário).
-            - Sem WinFsp a unidade monta sem pedir usuário/senha
-            - Instalação do WinFsp pede permissão do Windows e tenta de novo a cada abert
+            TOP-SDD 1.1.2 — download de arquivos reforçado.
+            - Download não corta mais no meio nem entrega arquivo corrompido
+            - Sem WinFsp, arquivo grande também baixa (limite do Windows elevado para 4 GB)
+            - Instalação do WinFsp pede permissão do Windows e tenta de novo a cada abertura
 
             - Várias unidades com nome e letra próprios (ex.: Jogos (J:), Filmes (F:))
             - Renomear a unidade troca o nome por completo: Explorador, app, pasta e canal do Telegram
