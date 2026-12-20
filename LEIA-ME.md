@@ -1,4 +1,4 @@
-# TOP-SDD — notas de desenvolvimento (v1.1.1)
+# TOP-SDD — notas de desenvolvimento (v1.1.2)
 
 Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 
@@ -21,6 +21,8 @@ Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 - `publicar-github.ps1` — envia código + Release com os dois .exe (nomes fixos para o link "latest")
 
 ## Histórico
+
+- **1.1.2** (20/12/2026) — **Download reforçado** (Davi relatou download de arquivos bugado, sem detalhe): trecho menor que 1 MiB vindo do Telegram não encerra mais a leitura no meio (busca a continuação até completar, em vez de entregar arquivo cortado); trechos paralelos já pedidos não viram rejeição não tratada quando o Windows fecha a leitura (miniaturas); o servidor WebDAV nunca fecha um GET faltando bytes — derruba a conexão para o Windows/rclone tentar de novo e registra o erro; nonce Digest válido por 30 dias (token muda a cada abertura) para download longo no modo nativo não pedir login de novo; o script elevado que instala o WinFsp também eleva o limite do cliente WebDAV do Windows de 50 MB para 4 GB (`FileSizeLimitInBytes`), então mesmo sem WinFsp o modo nativo baixa arquivo grande; rclone com teto de leitura de 64M (antes 512M) para retomar sem recomeçar a cópia. Teste de trecho curto em `test/test-login-cache.js`.
 
 - **1.1.1** (20/12/2026) — **Correção do modo nativo**: sem WinFsp, o `net use` caía num prompt pedindo usuário (erro 1223 ao cancelar), porque o servidor só aceitava Bearer e o cliente WebDAV do Windows não entende Bearer. Agora o servidor também aceita Digest (usuário `top-sdd`, token como senha, nonce assinado) e o `net use` já manda a credencial, sem prompt; saída do comando em UTF-8. Instalação do WinFsp agora eleva de verdade (janela Sim/Não via PowerShell RunAs) e tenta de novo a cada abertura do app, em vez de uma vez para sempre. Teste de Digest em `test/test-unidades.js`.
 

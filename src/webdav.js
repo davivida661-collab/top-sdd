@@ -113,7 +113,9 @@ class DriveServer {
     const [ts, mac] = String(nonce || '').split('.');
     if (!ts || !mac) return false;
     const idade = Date.now() - parseInt(ts, 36);
-    if (!(idade >= 0 && idade < 2 * 60 * 60 * 1000)) return false;
+    // Validade longa: o token muda a cada abertura do app, e nonce vencido no
+    // meio de um download longo fazia o Windows pedir login de novo / falhar.
+    if (!(idade >= 0 && idade < 30 * 24 * 60 * 60 * 1000)) return false;
     const esperado = crypto.createHmac('sha256', this.token).update(ts).digest('hex').slice(0, 32);
     return igualSeguro(mac, esperado);
   }
@@ -272,6 +274,7 @@ class DriveServer {
     res.on('close', () => { aborted = true; });
     try {
       let partStart = 0;
+      let enviados = 0;
       for (const part of node.parts) {
         const partEnd = partStart + part.size - 1;
         if (partEnd >= start && partStart <= end) {
@@ -279,6 +282,7 @@ class DriveServer {
           const e = Math.min(end, partEnd) - partStart;
           for await (const buf of this.storage.readRange(part, s, e)) {
             if (aborted) break;
+            enviados += buf.length;
             t.done += buf.length;
             if (Date.now() - (t.aviso || 0) > 1000) { t.aviso = Date.now(); this.onActivity(); }
             if (!res.write(buf)) await new Promise((r) => { const ok = () => { res.off('drain', ok); res.off('close', ok); r(); }; res.on('drain', ok); res.on('close', ok); });
@@ -286,6 +290,12 @@ class DriveServer {
         }
         if (aborted) break;
         partStart += part.size;
+      }
+      // Nunca fechar "com sucesso" faltando bytes: o Windows/rclone ficava com
+      // arquivo cortado ou esperando para sempre. Derrubar a conexão faz ele
+      // tentar de novo e o erro aparece no registro.
+      if (!aborted && enviados !== end - start + 1) {
+        throw new Error(`Download incompleto de ${node.path}: ${enviados} de ${end - start + 1} bytes`);
       }
       res.end();
     } catch (e) {

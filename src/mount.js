@@ -1,7 +1,8 @@
 'use strict';
 // Monta o servidor WebDAV local como letra de unidade.
 // Modo principal: rclone + WinFsp (rápido, com cache, sem limite de tamanho).
-// Modo reserva: cliente WebDAV nativo do Windows (net use) — limite de 50 MB por arquivo.
+// Modo reserva: cliente WebDAV nativo do Windows (net use) — limite padrão de
+// 50 MB por arquivo, elevado para 4 GB pelo instalador do WinFsp (main.js).
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -91,7 +92,7 @@ class Mounter {
     letter = String(letter || 'T').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 1) || 'T';
     if (await driveExists(letter)) throw new Error(`A letra ${letter}: já está em uso. Escolha outra.`);
     if (this.hasRclone() && winfspInstalled()) return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho });
-    if (!winfspInstalled()) this.log('WinFsp não encontrado — usando modo nativo do Windows (limite de 50 MB por arquivo).');
+    if (!winfspInstalled()) this.log('WinFsp não encontrado — usando modo nativo do Windows (arquivos grandes podem falhar; instale o WinFsp pelo aviso no app).');
     return this._mountNetUse({ letter, port, token, caminho });
   }
 
@@ -106,7 +107,9 @@ class Mounter {
       // nada no disco local. "Com cache" (opção) guarda cópias no disco e permite editar arquivos na unidade.
       ...(comCache ? ['--vfs-cache-mode=full', `--vfs-cache-max-size=${cacheSizeGB || 10}G`, '--vfs-cache-max-age=720h', '--vfs-write-back=3s'] : ['--vfs-cache-mode=off']),
       '--vfs-read-chunk-size=16M',
-      '--vfs-read-chunk-size-limit=512M',
+      // Teto de 64M (antes 512M): pedido gigante que falha no meio derrubava a
+      // cópia inteira; em pedaços menores o rclone retoma sem recomeçar do zero.
+      '--vfs-read-chunk-size-limit=64M',
       '--buffer-size=1M', // ícones/miniaturas leem pouco: não puxar 16 MB adiantados de cada arquivo
       '--dir-cache-time=10s',
       '--poll-interval=0',

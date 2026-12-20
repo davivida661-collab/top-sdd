@@ -464,7 +464,7 @@ class TelegramStorage {
     return { dcId: ph.dcId, loc: new Api.InputPhotoFileLocation({ id: ph.id, accessHash: ph.accessHash, fileReference: ph.fileReference, thumbSize: thumb }) };
   }
 
-  async _getChunk(part, offset, state) {
+  async _getChunk(part, offset, state, limite, preciso) {
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
         const msg = await this._message(part, attempt > 0 && state.refRefresh);
@@ -474,8 +474,8 @@ class TelegramStorage {
         const r = await this.client.invokeWithSender(new Api.upload.GetFile({
           location: loc,
           offset: bigInt(offset),
-          limit: CHUNK,
-          precise: false,
+          limit: limite || CHUNK,
+          precise: !!preciso,
           cdnSupported: false,
         }), sender);
         return Buffer.from(r.bytes);
@@ -522,12 +522,15 @@ class TelegramStorage {
     return offs;
   }
 
-  async _trecho(part, offset, state) {
+  async _trecho(part, offset, state, limite, preciso) {
     const anotar = (b) => { try { this._anotarRegiao(part, this._abrir(part, 0, b)); } catch {} };
-    if (this.previas) { const b = await this.previas.ler(this._chavePrev(part), offset); if (b) { if (offset === 0) anotar(b); return b; } }
-    const buf = await this._getChunk(part, offset, state);
+    // Trecho de continuação (limite menor que CHUNK) não usa o cache de prévias:
+    // ele guarda trechos inteiros de 1 MiB alinhados.
+    const inteiro = !limite || limite >= CHUNK;
+    if (inteiro && this.previas) { const b = await this.previas.ler(this._chavePrev(part), offset); if (b && b.length) { if (offset === 0) anotar(b); return b; } }
+    const buf = await this._getChunk(part, offset, state, limite, preciso);
     if (offset === 0 && this.previas) anotar(buf);
-    if (this._cacheavel(part, offset)) this.previas.gravar(this._chavePrev(part), offset, buf).catch(() => {});
+    if (inteiro && buf.length && this._cacheavel(part, offset)) this.previas.gravar(this._chavePrev(part), offset, buf).catch(() => {});
     return buf;
   }
 
@@ -609,13 +612,33 @@ class TelegramStorage {
     // O Windows lê só o começo de dezenas de arquivos para montar ícones/miniaturas: 1 pedaço por vez
     // até ficar claro que é uma leitura contínua (cópia/vídeo), aí baixa vários em paralelo.
     let paralelo = 1, lidos = 0;
-    const launch = () => { while (pending.length < paralelo && next < offsets.length) { const o = offsets[next++]; pending.push({ o, p: this._trecho(part, o, state) }); } };
+    const launch = () => {
+      while (pending.length < paralelo && next < offsets.length) {
+        const o = offsets[next++];
+        const p = this._trecho(part, o, state);
+        // Se o Windows fechar a leitura no meio (miniatura), os trechos já pedidos
+        // podem falhar depois: sem este catch viraria rejeição não tratada.
+        p.catch(() => {});
+        pending.push({ o, p });
+      }
+    };
     launch();
+    const tamParte = typeof part === 'object' && part.size ? part.size : 0;
     while (pending.length) {
       const { o, p } = pending.shift();
       let buf = this._abrir(part, o, await p);
       if (++lidos >= 2) paralelo = this.downloadParalelo || 4;
       launch();
+      // O Telegram pode devolver um trecho menor que 1 MiB mesmo sem ser o fim
+      // do arquivo. Antes isso encerrava a leitura aqui e o download chegava
+      // cortado/corrompido no Windows; agora busca a continuação até completar
+      // o trecho (ou até o fim de verdade da parte).
+      while (buf.length < CHUNK && o + buf.length <= end && (!tamParte || o + buf.length < tamParte)) {
+        const falta = Math.min(CHUNK - buf.length, end - (o + buf.length) + 1);
+        const cont = this._abrir(part, o + buf.length, await this._trecho(part, o + buf.length, state, falta, true));
+        if (!cont.length) throw new Error(`Download interrompido: o Telegram não mandou o trecho em ${o + buf.length}`);
+        buf = Buffer.concat([buf, cont.subarray(0, falta)]);
+      }
       const s = Math.max(start - o, 0);
       const e = Math.min(end - o + 1, buf.length);
       if (s < e) yield buf.subarray(s, e);

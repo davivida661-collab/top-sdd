@@ -188,11 +188,26 @@ function instalarWinfsp() {
   engine.log('Instalando o WinFsp (componente da unidade). Confirme a permissão do Windows...');
   instalandoWinfsp = new Promise((resolve) => {
     // Eleva de verdade (janela Sim/Não do Windows): sem isso o msiexec podia
-    // falhar calado e a unidade caía no modo nativo limitado.
+    // falhar calado e a unidade caía no modo nativo limitado. O mesmo script
+    // elevado também sobe o limite do cliente WebDAV do Windows de 50 MB para
+    // 4 GB (FileSizeLimitInBytes): se o WinFsp não instalar, o modo nativo
+    // ainda baixa arquivos grandes em vez de falhar no meio.
     const msi = winfspMsi.replace(/'/g, "''");
-    const script = `$p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i','${msi}','/passive','/norestart') -Verb RunAs -Wait -PassThru; exit $p.ExitCode`;
+    const linhas = [
+      `$p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i','${msi}','/passive','/norestart') -Wait -PassThru`,
+      "try { New-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\WebClient\\Parameters' -Name FileSizeLimitInBytes -Value 4294967295 -PropertyType DWord -Force | Out-Null; $s = Get-Service WebClient -ErrorAction SilentlyContinue; if ($s -and $s.Status -eq 'Running') { Restart-Service WebClient -Force -ErrorAction SilentlyContinue } } catch {}",
+      'exit $p.ExitCode',
+    ].join('\r\n');
     const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const p = spawn(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], { windowsHide: true });
+    let comando;
+    try {
+      const arqScript = path.join(dataDir, 'instalar-winfsp.ps1');
+      fs.writeFileSync(arqScript, linhas, 'utf8');
+      comando = `$p = Start-Process -FilePath '${ps.replace(/'/g, "''")}' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File','"${arqScript.replace(/'/g, "''")}"') -Verb RunAs -Wait -PassThru; exit $p.ExitCode`;
+    } catch {
+      comando = `$p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i','${msi}','/passive','/norestart') -Verb RunAs -Wait -PassThru; exit $p.ExitCode`;
+    }
+    const p = spawn(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', comando], { windowsHide: true });
     p.on('error', () => resolve(-1));
     p.on('exit', (code) => resolve(code));
   }).then((code) => {

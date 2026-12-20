@@ -74,6 +74,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.strictEqual(tg2.previas.info().arquivos, 0);
   console.log('OK: cache de carregamento (prévias) em disco');
 
+  // ---------- download: trecho curto do Telegram não corta o arquivo ----------
+  const tg3 = new TelegramStorage({ apiId: 1, apiHash: 'a'.repeat(32), session: '' });
+  const dados = Buffer.alloc(3 * MB + 123);
+  for (let i = 0; i < dados.length; i++) dados[i] = i % 251;
+  // Telegram devolvendo só 100 KB por pedido, mesmo longe do fim do arquivo
+  tg3._getChunk = async (part, o, state, limite) => dados.subarray(o, Math.min(dados.length, o + Math.min(limite || MB, 100 * 1024)));
+  const parte3 = { msgId: 7, size: dados.length };
+  const inteiro = await ler(tg3, parte3, 0, dados.length - 1);
+  assert.ok(inteiro.equals(dados), 'arquivo inteiro mesmo com trechos curtos');
+  const meio = await ler(tg3, parte3, MB + 10, 2 * MB + 20);
+  assert.ok(meio.equals(dados.subarray(MB + 10, 2 * MB + 21)), 'trecho do meio íntegro com trechos curtos');
+  console.log('OK: download não corta quando o Telegram manda trecho curto');
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('TUDO OK');
   process.exit(0);
