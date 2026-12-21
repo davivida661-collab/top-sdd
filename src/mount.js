@@ -112,6 +112,10 @@ class Mounter {
       // cópia inteira; em pedaços menores o rclone retoma sem recomeçar do zero.
       '--vfs-read-chunk-size-limit=64M',
       '--buffer-size=1M', // ícones/miniaturas leem pouco: não puxar 16 MB adiantados de cada arquivo
+      // Sem permissão de execução o Windows recusa abrir .exe da unidade
+      // ("não pode acessar o dispositivo, caminho ou arquivo especificado").
+      '--file-perms=0777',
+      '--dir-perms=0777',
       '--dir-cache-time=10s',
       '--poll-interval=0',
       '--timeout=2h',

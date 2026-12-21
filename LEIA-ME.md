@@ -1,4 +1,4 @@
-# TOP-SDD — notas de desenvolvimento (v1.1.5)
+# TOP-SDD — notas de desenvolvimento (v1.1.6)
 
 Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 
@@ -21,6 +21,8 @@ Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 - `publicar-github.ps1` — envia código + Release com os dois .exe (nomes fixos para o link "latest")
 
 ## Histórico
+
+- **1.1.6** (21/12/2026) — **Executar .exe direto da unidade** (print do Davi: instalador do CapCut em `S:` recusado pelo Windows por permissão): montagem rclone com `--file-perms=0777` e `--dir-perms=0777`; sem permissão de execução o Windows bloqueia instaladores e jogos abertos da unidade.
 
 - **1.1.5** (21/12/2026) — **Proteções do armazenamento padrão**: ativar agora liga junto o início com o Windows (minimizado na bandeja) e a montagem automática, para as pastas nunca apontarem para uma unidade ainda não montada ao ligar o PC; os caminhos anteriores das pastas são guardados na ativação (`config.armazenamentoAnterior`) e o desfazer restaura exatamente o que havia (ex.: OneDrive), com a chave Shell Folders gravada já expandida. Cache de envio padrão sobe de 10 GB para 50 GB (jogo da Steam maior que o cache quebrava a instalação na unidade) e Opções avisa para deixar o cache maior que o jogo.
 
