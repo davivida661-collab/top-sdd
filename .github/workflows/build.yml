@@ -71,18 +71,25 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Versão do pacote
+        id: versao
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          "tag=v$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "nome=TOP-SDD $v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
       - name: Publicar no Releases
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.4
-          name: TOP-SDD 1.1.4
+          tag_name: ${{ steps.versao.outputs.tag }}
+          name: ${{ steps.versao.outputs.nome }}
           body: |
-            TOP-SDD 1.1.4 — armazenamento padrão do Windows na unidade.
-            - Botão em Opções: Documentos, Downloads, Músicas, Imagens e Vídeos na unidade principal
-            - Armazenamento em cache no disco como padrão
+            ${{ steps.versao.outputs.nome }} — Telegram como HD gigante no Windows.
+            - Armazenamento padrão do Windows na unidade (Documentos, Downloads, Músicas, Imagens e Vídeos)
+            - Armazenamento em cache no disco como padrão, cache de 50 GB
             - Download não corta mais no meio nem entrega arquivo corrompido
-
             - Várias unidades com nome e letra próprios (ex.: Jogos (J:), Filmes (F:))
             - Renomear a unidade troca o nome por completo: Explorador, app, pasta e canal do Telegram
             - Criar, montar, desmontar e excluir unidades sem apagar arquivos
