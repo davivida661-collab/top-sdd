@@ -2,12 +2,16 @@ name: Compilar TOP-SDD (Linux e Mac)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [package.json, .github/workflows/multi.yml]
 
 permissions:
   contents: write
 
 jobs:
   compilar:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
     name: ${{ matrix.sistema }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -31,10 +35,23 @@ jobs:
       - name: Baixar rclone oficial para vendor/
         run: |
           mkdir -p vendor
-          curl -fsSL -o /tmp/rclone.zip "${{ matrix.rclone }}"
-          unzip -o -q /tmp/rclone.zip -d /tmp/rclone
-          cp "$(find /tmp/rclone -name rclone -type f | head -n 1)" vendor/rclone
-          chmod +x vendor/rclone
+          if [ "${{ matrix.sistema }}" = "Mac" ]; then
+            # Universal: Intel (amd64) + Apple Silicon (arm64) no mesmo binário,
+            # para funcionar em qualquer Mac com macOS Ventura (13) ou mais novo.
+            for arch in amd64 arm64; do
+              curl -fsSL -o "/tmp/rclone-$arch.zip" "https://downloads.rclone.org/rclone-current-osx-$arch.zip"
+              unzip -o -q "/tmp/rclone-$arch.zip" -d "/tmp/rclone-$arch"
+              cp "$(find "/tmp/rclone-$arch" -name rclone -type f | head -n 1)" "/tmp/rclone-$arch-bin"
+            done
+            lipo -create /tmp/rclone-amd64-bin /tmp/rclone-arm64-bin -output vendor/rclone
+            chmod +x vendor/rclone
+            lipo -info vendor/rclone
+          else
+            curl -fsSL -o /tmp/rclone.zip "${{ matrix.rclone }}"
+            unzip -o -q /tmp/rclone.zip -d /tmp/rclone
+            cp "$(find /tmp/rclone -name rclone -type f | head -n 1)" vendor/rclone
+            chmod +x vendor/rclone
+          fi
           vendor/rclone version | head -n 1
       - name: Embutir chave do Telegram (secrets opcionais)
         env:
@@ -50,7 +67,7 @@ jobs:
       - run: npm run test:unit
       - name: Compilar
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.sistema == 'Mac' && 'true' || 'false' }}
         run: npx electron-builder ${{ matrix.alvo }} --publish never
       - uses: actions/upload-artifact@v4
         with:
