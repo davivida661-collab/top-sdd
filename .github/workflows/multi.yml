@@ -25,7 +25,7 @@ jobs:
           - os: macos-latest
             sistema: Mac
             rclone: https://downloads.rclone.org/rclone-current-osx-arm64.zip
-            alvo: --mac dmg zip
+            alvo: --mac dmg zip --universal
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -69,6 +69,20 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.sistema == 'Mac' && 'true' || 'false' }}
         run: npx electron-builder ${{ matrix.alvo }} --publish never
+      - name: Conferir Mac universal (Intel + Apple Silicon, Ventura 13+)
+        if: matrix.sistema == 'Mac'
+        run: |
+          APP="dist/mac-universal/TOP-SDD.app"
+          test -d "$APP" || { echo "Pasta universal nao encontrada:"; ls dist; exit 1; }
+          for bin in "$APP/Contents/MacOS/TOP-SDD" "$APP/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework" "$APP/Contents/Resources/vendor/rclone"; do
+            info=$(lipo -info "$bin")
+            echo "$info"
+            echo "$info" | grep -q x86_64 || { echo "Falta x86_64 (Intel) em $bin"; exit 1; }
+            echo "$info" | grep -q arm64 || { echo "Falta arm64 (Apple Silicon) em $bin"; exit 1; }
+          done
+          min=$(plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist")
+          echo "LSMinimumSystemVersion=$min"
+          [ "$min" = "13.0" ] || { echo "Minimo nao e Ventura 13.0"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: TOP-SDD-${{ matrix.sistema }}
