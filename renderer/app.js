@@ -256,6 +256,14 @@ $('btCriarUnidade').onclick = async () => {
 };
 $('novaUnidadeNome').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btCriarUnidade').click(); });
 $('novaUnidadeLetra').addEventListener('focus', () => api.letras());
+$('btCriarTodas').onclick = async () => {
+  if (!confirm('Criar uma unidade para cada letra livre de A: a Z:?\n\nCada uma vira uma pasta/canal próprio no Telegram e monta no Explorador. Pode levar alguns minutos.')) return;
+  toast('Criando unidades de A: a Z:... pode levar alguns minutos.');
+  const r = await chamar($('btCriarTodas'), 'criarUnidadesTodas');
+  if (r) toast(r.criadas.length
+    ? `${r.criadas.length} unidade(s) criada(s): ${r.criadas.join(', ')}${r.erros.length ? ` (${r.erros.length} com erro)` : ''}`
+    : 'Nenhuma letra livre para criar unidade.', !r.criadas.length);
+};
 
 // ---------- eventos ----------
 document.querySelectorAll('.nav').forEach((b) => b.addEventListener('click', async () => {

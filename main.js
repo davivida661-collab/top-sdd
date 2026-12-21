@@ -329,6 +329,7 @@ ipcMain.handle('limparPrevias', wrap(() => engine.limparPrevias()));
 ipcMain.handle('montar', wrap((letter) => doMount(letter)));
 ipcMain.handle('desmontar', wrap(() => engine.unmount()));
 ipcMain.handle('criarUnidade', wrap(async (nome, letra) => { await garantirWinfsp(); return engine.criarUnidade(nome, letra); }));
+ipcMain.handle('criarUnidadesTodas', wrap(async () => { await garantirWinfsp(); return engine.criarUnidadesTodasLetras(); }));
 ipcMain.handle('renomearUnidade', wrap((id, nome) => engine.renomearUnidade(id, nome)));
 ipcMain.handle('excluirUnidade', wrap((id) => engine.excluirUnidade(id)));
 ipcMain.handle('montarUnidade', wrap((id, letra) => doMountUnidade(id, letra)));

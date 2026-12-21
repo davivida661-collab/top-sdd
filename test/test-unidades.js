@@ -38,7 +38,9 @@ const pedir = (port, method, p, { headers } = {}) => new Promise((resolve, rejec
   assert.throws(() => validarNomeUnidade('TOP-SDD Lixeira'), /interna/);
   assert.strictEqual(validarNomeUnidade('Telegram', { permitirInterno: true }), 'Telegram', 'principal pode ter qualquer nome visível');
   assert.strictEqual(validarLetra('j:'), 'J');
-  assert.throws(() => validarLetra('C'), /D: e Z:/);
+  assert.strictEqual(validarLetra('a:'), 'A');
+  assert.strictEqual(validarLetra('B'), 'B');
+  assert.throws(() => validarLetra('1'), /A: e Z:/);
   assert.strictEqual(urlDaUnidade(1234, '/'), 'http://127.0.0.1:1234/');
   assert.strictEqual(urlDaUnidade(1234, '/Meus Jogos'), 'http://127.0.0.1:1234/Meus%20Jogos/');
   console.log('OK: validação de nome/letra e endereço da unidade');

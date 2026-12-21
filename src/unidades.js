@@ -40,7 +40,7 @@ function validarNomeUnidade(nome, { permitirInterno = false } = {}) {
 
 function validarLetra(letra) {
   const l = String(letra || '').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 1);
-  if (!l || l < 'D' || l > 'Z') throw new Error('Escolha uma letra de unidade entre D: e Z:.');
+  if (!l || l < 'A' || l > 'Z') throw new Error('Escolha uma letra de unidade entre A: e Z:.');
   return l;
 }
 

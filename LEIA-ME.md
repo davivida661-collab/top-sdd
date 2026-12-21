@@ -1,4 +1,4 @@
-# TOP-SDD — notas de desenvolvimento (v1.1.6)
+# TOP-SDD — notas de desenvolvimento (v1.1.7)
 
 Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 
@@ -21,6 +21,8 @@ Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 - `publicar-github.ps1` — envia código + Release com os dois .exe (nomes fixos para o link "latest")
 
 ## Histórico
+
+- **1.1.7** (21/12/2026) — **Unidades de A: a Z:** (pedido do Davi): letras A: e B: liberadas e botão “Criar unidades de A: a Z:” na aba Unidades, que cria e monta uma unidade para cada letra livre do Windows.
 
 - **1.1.6** (21/12/2026) — **Executar .exe direto da unidade** (print do Davi: instalador do CapCut em `S:` recusado pelo Windows por permissão): montagem rclone com `--file-perms=0777` e `--dir-perms=0777`; sem permissão de execução o Windows bloqueia instaladores e jogos abertos da unidade.
 

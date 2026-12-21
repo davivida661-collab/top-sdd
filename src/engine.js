@@ -846,6 +846,36 @@ class Engine {
     return this.state();
   }
 
+  /**
+   * Cria uma unidade para cada letra livre de A: a Z: (o Windows só tem
+   * 26 letras; C: e as já usadas ficam de fora). Nome "Unidade X".
+   */
+  async criarUnidadesTodasLetras() {
+    if (!this.server) throw new Error('Conecte ao Telegram primeiro.');
+    const usadas = new Set([
+      ...[...this._montadas.values()].map((m) => m.letter),
+      ...Object.values(this.config.unidadeLetras || {}),
+      this.config.letter,
+    ].filter(Boolean));
+    const livres = (await freeLetters([...usadas])).filter((L) => !usadas.has(L));
+    const criadas = [];
+    const erros = [];
+    for (const letra of livres) {
+      const nome = [`Unidade ${letra}`, `TOP-SDD ${letra}`, `Disco ${letra}`]
+        .find((n) => !nomeEmUso(this.index, this.config, n));
+      if (!nome) { erros.push(`${letra}: nome já usado`); continue; }
+      try {
+        await this.criarUnidade(nome, letra);
+        criadas.push(`${nome} (${letra}:)`);
+      } catch (e) {
+        erros.push(`${letra}: ${e.message}`);
+      }
+    }
+    this.log(`Unidades de A: a Z:: ${criadas.length} criada(s)${erros.length ? `, ${erros.length} com erro` : ''}.`);
+    this._emit();
+    return { criadas, erros };
+  }
+
   _renomearFavoritos(de, para) {
     const favoritos = this.index.meta.favoritos;
     if (!favoritos) return;

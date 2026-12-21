@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('api', {
   montar: call('montar'),
   desmontar: call('desmontar'),
   criarUnidade: call('criarUnidade'),
+  criarUnidadesTodas: call('criarUnidadesTodas'),
   renomearUnidade: call('renomearUnidade'),
   excluirUnidade: call('excluirUnidade'),
   montarUnidade: call('montarUnidade'),

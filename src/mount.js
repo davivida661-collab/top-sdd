@@ -27,7 +27,7 @@ const driveExists = (L) => new Promise((resolve) => {
 async function freeLetters(skip) {
   const pular = new Set([].concat(skip || []).filter(Boolean));
   const letters = [];
-  for (let c = 68; c <= 90; c++) letters.push(String.fromCharCode(c));
+  for (let c = 65; c <= 90; c++) letters.push(String.fromCharCode(c)); // A: a Z: (só as livres são oferecidas)
   const used = await Promise.all(letters.map((L) => (pular.has(L) ? true : driveExists(L))));
   return letters.filter((L, i) => !used[i]);
 }

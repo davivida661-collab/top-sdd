@@ -6,7 +6,7 @@
 Várias unidades no Explorador de Arquivos, cada uma com nome e letra próprios, com tudo guardado em canais privados da sua própria conta do Telegram.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-1.1.6-22E1FF?style=for-the-badge" alt="Versão 1.1.6">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-1.1.7-22E1FF?style=for-the-badge" alt="Versão 1.1.7">
   <img src="https://img.shields.io/badge/capacidade_mostrada-1_EB-3DFF9A?style=for-the-badge" alt="Capacidade mostrada de 1 EB">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2B2B2B?style=for-the-badge&logo=windows" alt="Windows 10 e 11">
   <img src="https://img.shields.io/badge/idioma-pt--BR-FFD34D?style=for-the-badge" alt="Português do Brasil">
