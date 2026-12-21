@@ -12,6 +12,19 @@ const path = require('path');
 // Linux/macOS: pasta montada em ~/TOP-SDD/<nome> (rclone + FUSE/macFUSE).
 const EH_WINDOWS = process.platform === 'win32';
 
+// macFUSE é quem monta a pasta no Mac; sem ele o rclone falha com erro seco.
+// Conferir antes permite avisar o caminho completo (instalar, permitir a
+// extensão do sistema e reiniciar), que no Ventura é onde a pessoa trava.
+function macfuseInstalled() {
+  if (process.platform !== 'darwin') return true;
+  const candidates = [
+    '/Library/Filesystems/macfuse.fs',
+    '/Library/Filesystems/macfuse.fs/Contents/Resources/mount_macfuse',
+    '/usr/local/lib/libfuse.2.dylib',
+  ];
+  return candidates.some((c) => fs.existsSync(c));
+}
+
 function winfspInstalled() {
   if (!EH_WINDOWS) return true; // fora do Windows quem monta é o FUSE/macFUSE
   const candidates = [
@@ -109,6 +122,7 @@ class Mounter {
   async mount({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho }) {
     letter = String(letter || 'T').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 1) || 'T';
     if (!EH_WINDOWS) {
+      if (!macfuseInstalled()) throw new Error('Falta o macFUSE para montar a unidade no Mac. Instale uma vez em macfuse.github.io, permita a extensão do sistema em Ajustes do Sistema → Privacidade e Segurança, reinicie o Mac e abra o TOP-SDD de novo.');
       if (!this.hasRclone()) throw new Error('O rclone não veio junto nesta versão; não dá para montar a unidade.');
       return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho });
     }
@@ -215,4 +229,4 @@ class Mounter {
   }
 }
 
-module.exports = { Mounter, winfspInstalled, freeLetters, driveExists, limparCacheAntigo, urlDaUnidade, EH_WINDOWS };
+module.exports = { Mounter, winfspInstalled, macfuseInstalled, freeLetters, driveExists, limparCacheAntigo, urlDaUnidade, EH_WINDOWS };

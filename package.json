@@ -1,6 +1,6 @@
 {
   "name": "top-sdd",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "TOP-SDD - use o Telegram como unidades de disco gigantes no Windows, com várias unidades renomeáveis, lixeira, versões, biblioteca e pastas inteligentes",
   "main": "main.js",
   "author": "Davi",
@@ -71,11 +71,25 @@
     "mac": {
       "icon": "assets/icon.png",
       "target": [
-        "dmg",
-        "zip"
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
       ],
       "category": "public.app-category.utilities",
-      "artifactName": "TOP-SDD-${version}-mac.${ext}"
+      "minimumSystemVersion": "13.0",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "TOP-SDD-${version}-mac-universal.${ext}"
     }
   },
   "dependencies": {

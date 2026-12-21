@@ -6,7 +6,7 @@
 Várias unidades no Explorador de Arquivos, cada uma com nome e letra próprios, com tudo guardado em canais privados da sua própria conta do Telegram.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-1.2.0-22E1FF?style=for-the-badge" alt="Versão 1.2.0">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-1.2.1-22E1FF?style=for-the-badge" alt="Versão 1.2.1">
   <img src="https://img.shields.io/badge/capacidade_mostrada-1_EB-3DFF9A?style=for-the-badge" alt="Capacidade mostrada de 1 EB">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2B2B2B?style=for-the-badge&logo=windows" alt="Windows 10 e 11">
   <img src="https://img.shields.io/badge/idioma-pt--BR-FFD34D?style=for-the-badge" alt="Português do Brasil">
@@ -52,7 +52,19 @@ Cada arquivo vira uma ou mais mensagens em canais privados da sua conta. Mover, 
 
 ## Download
 
-Quando houver Release, os arquivos serão `TOP-SDD-Instalador.exe` e `TOP-SDD-Portatil.exe` (dados em `TOP-SDD-dados` ao lado do .exe). Requisitos: Windows 10/11 64 bits, conta do Telegram e WinFsp para o modo completo. Sem WinFsp, o modo nativo do Windows é limitado (o instalador do WinFsp no app também eleva esse limite para 4 GB).
+Baixe na página de Releases: Windows (`TOP-SDD-<versão>-instalador.exe` ou `-portatil.exe`), Linux (`TOP-SDD-<versão>-linux.AppImage`) e Mac (`TOP-SDD-<versão>-mac-universal.dmg` ou `.zip`). Requisitos: conta do Telegram; no Windows 10/11 64 bits, WinFsp para o modo completo (sem ele, o modo nativo é limitado — o instalador do WinFsp no app eleva esse limite para 4 GB).
+
+### Mac (macOS Ventura 13 ou mais novo, Intel e Apple Silicon)
+
+O arquivo do Mac é **universal**: o mesmo app funciona em Mac Intel e em Mac com chip Apple (M1/M2/M3/M4), a partir do **macOS Ventura (13)**.
+
+1. Baixe o `.dmg`, abra e arraste o **TOP-SDD** para **Aplicativos**.
+2. Na primeira abertura o macOS pode bloquear dizendo que o app é de um "desenvolvedor não identificado" — isso acontece porque o TOP-SDD ainda não tem assinatura/notarização da Apple (que exige conta paga de desenvolvedor). Para liberar, escolha um caminho:
+   - Clique com o **botão direito** (ou Control + clique) no TOP-SDD em Aplicativos → **Abrir** → **Abrir** de novo; ou
+   - Abra **Ajustes do Sistema → Privacidade e Segurança**, desça até a mensagem sobre o TOP-SDD e clique em **Abrir mesmo assim**; ou
+   - No Terminal: `xattr -dr com.apple.quarantine /Applications/TOP-SDD.app`
+3. Instale o **macFUSE** uma vez em [macfuse.github.io](https://macfuse.github.io) — é ele que monta a unidade. Durante a instalação o macOS pede para **permitir a extensão do sistema** em Ajustes do Sistema → Privacidade e Segurança; permita e **reinicie o Mac**.
+4. Abra o TOP-SDD, escaneie o QR Code e a unidade monta em `~/TOP-SDD/<nome>`.
 
 ## Compilar
 
