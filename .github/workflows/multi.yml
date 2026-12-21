@@ -1,0 +1,84 @@
+name: Compilar TOP-SDD (Linux e Mac)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compilar:
+    name: ${{ matrix.sistema }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            sistema: Linux
+            rclone: https://downloads.rclone.org/rclone-current-linux-amd64.zip
+            alvo: --linux AppImage
+          - os: macos-latest
+            sistema: Mac
+            rclone: https://downloads.rclone.org/rclone-current-osx-arm64.zip
+            alvo: --mac dmg zip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Baixar rclone oficial para vendor/
+        run: |
+          mkdir -p vendor
+          curl -fsSL -o /tmp/rclone.zip "${{ matrix.rclone }}"
+          unzip -o -q /tmp/rclone.zip -d /tmp/rclone
+          cp "$(find /tmp/rclone -name rclone -type f | head -n 1)" vendor/rclone
+          chmod +x vendor/rclone
+          vendor/rclone version | head -n 1
+      - name: Embutir chave do Telegram (secrets opcionais)
+        env:
+          TOP_SDD_API_ID: ${{ secrets.TOP_SDD_API_ID }}
+          TOP_SDD_API_HASH: ${{ secrets.TOP_SDD_API_HASH }}
+        run: |
+          if [ -n "$TOP_SDD_API_ID" ] && [ -n "$TOP_SDD_API_HASH" ]; then
+            node build/definir-chave.js "$TOP_SDD_API_ID" "$TOP_SDD_API_HASH"
+          else
+            echo "Sem secrets: o app vai pedir a chave na primeira abertura."
+          fi
+      - run: npm ci
+      - run: npm run test:unit
+      - name: Compilar
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder ${{ matrix.alvo }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TOP-SDD-${{ matrix.sistema }}
+          path: |
+            dist/*.AppImage
+            dist/*.dmg
+            dist/*.zip
+          if-no-files-found: error
+
+  publicar:
+    name: Anexar no Releases
+    needs: compilar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versão do pacote
+        id: versao
+        run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          path: artefatos
+          merge-multiple: true
+      - name: Anexar Linux e Mac na release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.versao.outputs.tag }}
+          files: |
+            artefatos/*.AppImage
+            artefatos/*.dmg
+            artefatos/*.zip
