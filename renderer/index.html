@@ -238,7 +238,7 @@
       <h2>Como a cópia vai para o Telegram</h2>
       <label class="chave opcao"><input type="radio" name="modoEnvio" value="cache"><span><b>Armazenamento em cache no disco (padrão)</b><br><small>A cópia termina rápido, o download fica guardado no disco e o envio continua em segundo plano. Também deixa editar arquivos direto na unidade (Word, Excel). Ocupa espaço na pasta do cache.</small></span></label>
       <label class="chave opcao"><input type="radio" name="modoEnvio" value="direto"><span><b>Envio direto</b><br><small>O arquivo vai direto para o Telegram enquanto você copia. Nada é guardado no disco C:. A janela de cópia do Windows anda no ritmo real do envio, então pode demorar mais.</small></span></label>
-      <label id="lblCache" class="oculto">Tamanho máximo do cache de envio (GB)<input id="optCache" type="number" min="1" max="100000"></label>
+      <label id="lblCache" class="oculto">Tamanho máximo do cache de envio (GB)<input id="optCache" type="number" min="1" max="100000"><small>Para instalar jogo da Steam na unidade, deixe maior que o tamanho do jogo (ex.: jogo de 60 GB → cache de 100 GB) e mantenha o TOP-SDD aberto até o envio terminar.</small></label>
       <h2>Velocidade e partes</h2>
       <div class="linha">
         <label>Velocidade<select id="optVelocidade">
@@ -268,7 +268,7 @@
       <p class="dica caminho" id="infoPastaCache"></p>
       <div class="acoes"><button class="sec" id="btPastaCache">Escolher outra pasta...</button><button class="sec" id="btPastaPadrao">Usar a pasta padrão</button></div>
       <h2>Armazenamento padrão do Windows</h2>
-      <p class="dica">Igual à tela “Alterar onde o novo conteúdo é salvo” das Configurações do Windows (ela só lista discos locais, por isso a unidade não aparece lá). Colocando o TOP-SDD como padrão, <b>Documentos, Downloads, Músicas, Imagens e Vídeos</b> passam a ficar na unidade principal. Aplicativos novos e mapas offline o Windows não deixa tirar do disco local. Mantenha a unidade montada com a mesma letra; para desfazer, use o botão de voltar.</p>
+      <p class="dica">Igual à tela “Alterar onde o novo conteúdo é salvo” das Configurações do Windows (ela só lista discos locais, por isso a unidade não aparece lá). Colocando o TOP-SDD como padrão, <b>Documentos, Downloads, Músicas, Imagens e Vídeos</b> passam a ficar na unidade principal. Aplicativos novos e mapas offline o Windows não deixa tirar do disco local. Ativar também liga o <b>início com o Windows</b> e a <b>montagem automática</b>, para a unidade já estar pronta ao ligar o PC. Mantenha a mesma letra; para desfazer e voltar ao caminho anterior, use o botão de voltar.</p>
       <p class="dica" id="infoArmazenamento"></p>
       <div class="acoes"><button class="prim" id="btArmazenamento">Colocar o TOP-SDD como padrão</button><button class="sec" id="btArmazenamentoDesfazer">Voltar para o disco C:</button></div>
       <h2>Ícones e miniaturas</h2>

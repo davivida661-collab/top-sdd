@@ -1,4 +1,4 @@
-# TOP-SDD — notas de desenvolvimento (v1.1.4)
+# TOP-SDD — notas de desenvolvimento (v1.1.5)
 
 Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 
@@ -21,6 +21,8 @@ Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 - `publicar-github.ps1` — envia código + Release com os dois .exe (nomes fixos para o link "latest")
 
 ## Histórico
+
+- **1.1.5** (21/12/2026) — **Proteções do armazenamento padrão**: ativar agora liga junto o início com o Windows (minimizado na bandeja) e a montagem automática, para as pastas nunca apontarem para uma unidade ainda não montada ao ligar o PC; os caminhos anteriores das pastas são guardados na ativação (`config.armazenamentoAnterior`) e o desfazer restaura exatamente o que havia (ex.: OneDrive), com a chave Shell Folders gravada já expandida. Cache de envio padrão sobe de 10 GB para 50 GB (jogo da Steam maior que o cache quebrava a instalação na unidade) e Opções avisa para deixar o cache maior que o jogo.
 
 - **1.1.4** (20/12/2026) — **Armazenamento padrão do Windows** (print do Davi da tela "Alterar onde o novo conteúdo é salvo"): botão em Opções que aponta Documentos, Downloads, Músicas, Imagens e Vídeos para pastas na unidade principal (`src/armazenamento.js`, registro do usuário User Shell Folders + Shell Folders, sem admin), com botão para voltar ao disco C:. A tela do Windows só lista discos locais, por isso a unidade montada nunca aparece nela; aplicativos novos e mapas offline o Windows não deixa tirar do disco local. Arquivos existentes não são movidos.
 

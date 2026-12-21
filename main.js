@@ -387,7 +387,7 @@ ipcMain.handle('abrirDados', wrap(() => shell.openPath(dataDir)));
 ipcMain.handle('opcoes', wrap(() => ({
   autoMount: config.autoMount !== false,
   autoStart: app.getLoginItemSettings().openAtLogin,
-  cacheSizeGB: config.cacheSizeGB || 10,
+  cacheSizeGB: config.cacheSizeGB || 50,
   miniaturas: config.miniaturas !== false,
   modoEnvio: config.modoEnvio === 'direto' ? 'direto' : 'cache',
   lixeira: config.lixeira !== false,
@@ -434,22 +434,49 @@ function rodarReg(cmds) {
     });
   })), Promise.resolve());
 }
+// Lê o caminho atual de uma pasta conhecida, para o desfazer restaurar
+// exatamente o que havia antes (ex.: Documentos no OneDrive).
+function lerPastaAtual(chave) {
+  return new Promise((resolve) => {
+    execFile('reg.exe', ['query', armazenamento.CHAVE_USER, '/v', chave], { windowsHide: true }, (err, stdout) => {
+      if (err) return resolve(null);
+      const m = String(stdout).match(/REG_(?:EXPAND_)?SZ\s{2,}(.+?)\s*$/m);
+      resolve(m ? m[1].trim() : null);
+    });
+  });
+}
 ipcMain.handle('armazenamentoPadrao', wrap(async () => {
   const letra = engine.letraDaUnidade('principal');
   if (!letra) throw new Error('Monte a unidade principal primeiro.');
+  // Guarda os caminhos atuais antes de apontar para a unidade (só na primeira
+  // ativação: ativar de novo não sobrescreve o caminho original guardado).
+  if (!config.armazenamentoAnterior) {
+    const anteriores = {};
+    for (const p of armazenamento.PASTAS) {
+      const atual = await lerPastaAtual(p.chave);
+      if (atual && !atual.toUpperCase().startsWith(letra.toUpperCase() + ':')) anteriores[p.chave] = atual;
+    }
+    if (Object.keys(anteriores).length) config.armazenamentoAnterior = anteriores;
+  }
   // Cria as pastas na unidade (assíncrono: fs síncrono em letra de unidade trava tudo).
   for (const p of armazenamento.pastasNaUnidade(letra)) await fs.promises.mkdir(p, { recursive: true });
   await rodarReg(armazenamento.comandosAtivar(letra));
+  // Sem abrir sozinho ao ligar o PC, as pastas apontariam para uma unidade
+  // ainda não montada: ativar liga o início com o Windows e a montagem
+  // automática junto.
+  config.autoMount = true;
+  try { app.setLoginItemSettings({ openAtLogin: true, path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath, args: ['--oculto'] }); } catch {}
   config.armazenamentoPadrao = letra;
   saveConfig(config);
-  engine.log(`Armazenamento padrão do Windows: Documentos, Downloads, Músicas, Imagens e Vídeos agora ficam em ${letra}:.`);
+  engine.log(`Armazenamento padrão do Windows: Documentos, Downloads, Músicas, Imagens e Vídeos agora ficam em ${letra}: (início com o Windows e montagem automática ligados).`);
   return letra;
 }));
 ipcMain.handle('armazenamentoPadraoDesfazer', wrap(async () => {
-  await rodarReg(armazenamento.comandosDesfazer());
+  await rodarReg(armazenamento.comandosDesfazer(config.armazenamentoAnterior, process.env));
   config.armazenamentoPadrao = null;
+  config.armazenamentoAnterior = null;
   saveConfig(config);
-  engine.log('Armazenamento padrão do Windows voltou para o disco C:.');
+  engine.log('Armazenamento padrão do Windows voltou ao caminho anterior.');
   return true;
 }));
 ipcMain.handle('cifraLigar', wrap((senha) => engine.ligarCifra(senha)));

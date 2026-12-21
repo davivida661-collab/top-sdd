@@ -106,8 +106,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.ok(ativar.every((c) => c[0] === 'add' && c.includes('/f')));
   assert.ok(ativar.some((c) => c.includes('Personal') && c.includes('T:\\Documentos')));
   assert.ok(ativar.some((c) => c.includes('{374DE290-123F-4565-9164-39C4925E467B}') && c.includes('T:\\Downloads')));
-  const desfazer = armazenamento.comandosDesfazer();
+  const desfazer = armazenamento.comandosDesfazer(null, { USERPROFILE: 'C:\\Users\\Davi' });
   assert.ok(desfazer.some((c) => c.includes('Personal') && c.includes('%USERPROFILE%\\Documents')));
+  assert.ok(desfazer.some((c) => c.includes('Personal') && c.includes('C:\\Users\\Davi\\Documents')), 'Shell Folders recebe o caminho expandido');
+  const restaurar = armazenamento.comandosDesfazer({ Personal: '%USERPROFILE%\\OneDrive\\Documentos' }, { USERPROFILE: 'C:\\Users\\Davi' });
+  assert.ok(restaurar.some((c) => c.includes('Personal') && c.includes('%USERPROFILE%\\OneDrive\\Documentos')), 'desfazer restaura o caminho anterior');
+  assert.ok(restaurar.some((c) => c.includes('C:\\Users\\Davi\\OneDrive\\Documentos')));
   assert.throws(() => armazenamento.comandosAtivar('1'), /inválida/);
   console.log('OK: armazenamento padrão do Windows (pastas conhecidas na unidade)');
 

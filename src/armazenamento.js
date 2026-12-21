@@ -42,14 +42,28 @@ function comandosAtivar(letra) {
   return cmds;
 }
 
-/** Comandos `reg add` para voltar as pastas ao padrão do Windows (disco C:). */
-function comandosDesfazer() {
+/** Expande %VARIAVEL% usando o ambiente dado (para a chave Shell Folders). */
+function expandir(valor, env) {
+  return String(valor || '').replace(/%([^%]+)%/g, (m, nome) => {
+    const v = (env || {})[nome] || (env || {})[nome.toUpperCase()];
+    return v === undefined ? m : v;
+  });
+}
+
+/**
+ * Comandos `reg add` para desfazer: volta cada pasta ao caminho que ela tinha
+ * antes de ativar (guardado na ativação; ex.: OneDrive) ou, sem esse registro,
+ * ao padrão do Windows no disco C:. A chave Shell Folders recebe o caminho já
+ * expandido, como o Windows grava.
+ */
+function comandosDesfazer(anteriores, env) {
   const cmds = [];
   for (const p of PASTAS) {
-    cmds.push(['add', CHAVE_USER, '/v', p.chave, '/t', 'REG_EXPAND_SZ', '/d', p.padrao, '/f']);
-    cmds.push(['add', CHAVE_SHELL, '/v', p.chave, '/t', 'REG_SZ', '/d', p.padrao, '/f']);
+    const valor = (anteriores && anteriores[p.chave]) || p.padrao;
+    cmds.push(['add', CHAVE_USER, '/v', p.chave, '/t', 'REG_EXPAND_SZ', '/d', valor, '/f']);
+    cmds.push(['add', CHAVE_SHELL, '/v', p.chave, '/t', 'REG_SZ', '/d', expandir(valor, env), '/f']);
   }
   return cmds;
 }
 
-module.exports = { PASTAS, pastasNaUnidade, comandosAtivar, comandosDesfazer };
+module.exports = { PASTAS, CHAVE_USER, pastasNaUnidade, comandosAtivar, comandosDesfazer, expandir };

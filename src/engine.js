@@ -105,7 +105,7 @@ class Engine {
       mounted: this._montadas.has(ID_PRINCIPAL) ? { id: ID_PRINCIPAL, nome: this._montadas.get(ID_PRINCIPAL).nome, letter: this._montadas.get(ID_PRINCIPAL).letter, mode: this._montadas.get(ID_PRINCIPAL).mode } : null,
       unidades: this._unidadesInfo(s),
       letter: (this.config.unidadeLetras && this.config.unidadeLetras[ID_PRINCIPAL]) || this.config.letter || 'T',
-      cacheSizeGB: this.config.cacheSizeGB || 10,
+      cacheSizeGB: this.config.cacheSizeGB || 50,
       capacidade: CAPACIDADE,
       lixeira: this.config.lixeira !== false,
       versoes: this.config.versoes !== false,
@@ -1018,7 +1018,7 @@ class Engine {
   }
 
   setCacheSize(gb) {
-    this.config.cacheSizeGB = Math.max(1, Math.min(100000, Number(gb) || 10));
+    this.config.cacheSizeGB = Math.max(1, Math.min(100000, Number(gb) || 50));
     this.saveConfig(this.config);
     this._emit();
   }

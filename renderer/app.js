@@ -397,10 +397,10 @@ $('btDados').onclick = () => api.abrirDados();
 $('btArmazenamento').onclick = async () => {
   if (!confirm('Colocar Documentos, Downloads, Músicas, Imagens e Vídeos dentro da unidade principal do TOP-SDD?\n\nOs arquivos que já estão no disco C: não são movidos. Mantenha a unidade montada com a mesma letra.')) return;
   const letra = await chamar($('btArmazenamento'), 'armazenamentoPadrao');
-  if (letra) { toast(`Pronto: o armazenamento padrão agora é ${letra}:. Feche e abra o Explorador para ver.`); carregarOpcoes(); }
+  if (letra) { toast(`Pronto: o armazenamento padrão agora é ${letra}: e o TOP-SDD vai abrir sozinho com o Windows. Feche e abra o Explorador para ver.`); carregarOpcoes(); }
 };
 $('btArmazenamentoDesfazer').onclick = async () => {
-  if (await chamar($('btArmazenamentoDesfazer'), 'armazenamentoPadraoDesfazer')) { toast('Voltou para o disco C:. Feche e abra o Explorador para ver.'); carregarOpcoes(); }
+  if (await chamar($('btArmazenamentoDesfazer'), 'armazenamentoPadraoDesfazer')) { toast('Voltou ao caminho anterior. Feche e abra o Explorador para ver.'); carregarOpcoes(); }
 };
 $('btLimparPrevias').onclick = async () => { if (await chamar($('btLimparPrevias'), 'limparPrevias')) toast('Cache de carregamento limpo.'); };
 $('btSair').onclick = async () => {
