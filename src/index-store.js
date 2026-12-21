@@ -170,6 +170,15 @@ class IndexStore {
     return old ? old.parts || [] : [];
   }
 
+  /** Ajusta a data de modificação (instaladores/Steam conferem a data do arquivo). */
+  setMtime(p, ms) {
+    const node = this.get(p);
+    if (!node || !Number.isFinite(ms) || ms <= 0) return false;
+    node.mtime = ms;
+    this.changed();
+    return true;
+  }
+
   /** Remove arquivo ou pasta (recursivo). Retorna todas as partes removidas. */
   remove(p) {
     const k = keyOf(p);

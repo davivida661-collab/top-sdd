@@ -106,7 +106,10 @@ class Mounter {
       // Padrão: com cache no disco (armazenamento local): cópia rápida, download
       // guardado no disco e edição direto na unidade. "Envio direto" (opção)
       // manda para o Telegram sem gravar nada no disco local.
-      ...(comCache ? ['--vfs-cache-mode=full', `--vfs-cache-max-size=${cacheSizeGB || 50}G`, '--vfs-cache-max-age=720h', '--vfs-write-back=3s'] : ['--vfs-cache-mode=off']),
+      ...(comCache ? ['--vfs-cache-mode=full', `--vfs-cache-max-size=${cacheSizeGB || 50}G`, '--vfs-cache-max-age=720h', '--vfs-write-back=1s',
+        // Instalação de programa/jogo: conferência rápida do cache (tamanho+data),
+        // limpeza frequente e nunca encher o disco C: até travar o Windows.
+        '--vfs-fast-fingerprint', '--vfs-cache-poll-interval=10s', '--vfs-cache-min-free-space=1G'] : ['--vfs-cache-mode=off']),
       '--vfs-read-chunk-size=16M',
       // Teto de 64M (antes 512M): pedido gigante que falha no meio derrubava a
       // cópia inteira; em pedaços menores o rclone retoma sem recomeçar do zero.

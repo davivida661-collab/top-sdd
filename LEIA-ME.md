@@ -1,4 +1,4 @@
-# TOP-SDD — notas de desenvolvimento (v1.1.7)
+# TOP-SDD — notas de desenvolvimento (v1.1.8)
 
 Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 
@@ -21,6 +21,8 @@ Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 - `publicar-github.ps1` — envia código + Release com os dois .exe (nomes fixos para o link "latest")
 
 ## Histórico
+
+- **1.1.8** (21/12/2026) — **Instalar programa/jogo na unidade** (Davi: “não instala nada no disco”): data de modificação dos arquivos agora é gravada de verdade (PROPPATCH/`X-OC-Mtime`), porque instalador e Steam conferem a data e reinstalavam/baixavam de novo; montagem com conferência rápida do cache, limpeza a cada 10 s, reserva de 1 GB livre no disco local e envio começando 1 s após fechar o arquivo.
 
 - **1.1.7** (21/12/2026) — **Unidades de A: a Z:** (pedido do Davi): letras A: e B: liberadas e botão “Criar unidades de A: a Z:” na aba Unidades, que cria e monta uma unidade para cada letra livre do Windows.
 

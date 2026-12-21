@@ -16,14 +16,14 @@ const { mesclarIndices } = require('../src/sync');
 const { urlDaUnidade } = require('../src/mount');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'top-sdd-unidades-'));
-const pedir = (port, method, p, { headers } = {}) => new Promise((resolve, reject) => {
+const pedir = (port, method, p, { headers, body } = {}) => new Promise((resolve, reject) => {
   const req = http.request({ host: '127.0.0.1', port, method, path: encodeURI(p), headers }, (res) => {
     const ch = [];
     res.on('data', (c) => ch.push(c));
     res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(ch).toString('utf8') }));
   });
   req.on('error', reject);
-  req.end();
+  req.end(body);
 });
 
 (async () => {
@@ -164,6 +164,13 @@ const pedir = (port, method, p, { headers } = {}) => new Promise((resolve, rejec
     r = await pedir(port, 'MOVE', '/Jogos', { headers: { Destination: `http://127.0.0.1:${port}/Games` } });
     assert.ok([201, 204].includes(r.status), 'renomear a pasta na raiz continua permitido');
     assert.ok(idx2.get('/Games/a.txt'));
+    // data de modificação de verdade (instalador/Steam conferem a data)
+    r = await pedir(port, 'PROPPATCH', '/Games/a.txt', {
+      headers: { 'Content-Type': 'application/xml' },
+      body: '<?xml version="1.0"?><D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:getlastmodified>2020-01-02T03:04:05Z</D:getlastmodified></D:prop></D:set></D:propertyupdate>',
+    });
+    assert.strictEqual(r.status, 207);
+    assert.strictEqual(idx2.get('/Games/a.txt').mtime, Date.parse('2020-01-02T03:04:05Z'), 'PROPPATCH grava a data do arquivo');
   } finally {
     await server.close();
   }

@@ -226,7 +226,11 @@ class DriveServer {
     const body = await this._readBody(req);
     const node = this.index.get(p);
     if (!node) { res.writeHead(404); return res.end(); }
-    // Aceita (e ignora) propriedades do Windows, respondendo OK para cada uma
+    // Data de modificação de verdade: instalador e Steam conferem a data;
+    // ignorar fazia a verificação achar o arquivo diferente e reinstalar/baixar de novo.
+    const dm = body.match(/<(?:[\w-]+:)?getlastmodified[^>]*>([^<]+)</);
+    if (dm) this.index.setMtime(p, Date.parse(dm[1].trim()));
+    // Aceita (e ignora) as demais propriedades do Windows, respondendo OK para cada uma
     const names = [...body.matchAll(/<(?:[\w-]+:)?(Win32\w+|getlastmodified|[\w-]+)\s*(?:xmlns[^>]*)?>/g)].map((m) => m[1]).filter((n) => !['propertyupdate', 'set', 'prop', 'remove'].includes(n));
     const props = [...new Set(names)].map((n) => `<Z:${n} xmlns:Z="urn:schemas-microsoft-com:"/>`).join('');
     res.writeHead(207, { 'Content-Type': 'application/xml; charset=utf-8' });
@@ -376,7 +380,8 @@ class DriveServer {
         this.log(`Versão anterior guardada em ${destino}`);
       } catch (e) { this.log('Não consegui guardar a versão anterior:', e.message); }
     }
-    const old = this.index.putFile(p, { size, parts });
+    const ocMtime = Number(req.headers['x-oc-mtime']);
+    const old = this.index.putFile(p, { size, parts, mtime: ocMtime > 0 ? ocMtime * 1000 : undefined });
     const seg = Math.max((Date.now() - t.started) / 1000, 0.1);
     this.log(`Enviado ao Telegram: ${p} (${(size / 1048576).toFixed(1).replace('.', ',')} MB em ${Math.round(seg)} s${chave ? ', cifrado' : ''})`);
     await this._deleteOrphans(old, this.carenciaApagar);
