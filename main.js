@@ -36,7 +36,8 @@ if (!portableDir && !fs.existsSync(path.join(dataDir, 'config.json')) && !fs.exi
   }
 }
 const configFile = path.join(dataDir, 'config.json');
-const rclonePath = app.isPackaged ? path.join(process.resourcesPath, 'vendor', 'rclone.exe') : path.join(__dirname, 'vendor', 'rclone.exe');
+const rcloneNome = process.platform === 'win32' ? 'rclone.exe' : 'rclone';
+const rclonePath = app.isPackaged ? path.join(process.resourcesPath, 'vendor', rcloneNome) : path.join(__dirname, 'vendor', rcloneNome);
 const iconPath = path.join(__dirname, 'assets', 'icon.ico');
 const winfspMsi = app.isPackaged ? path.join(process.resourcesPath, 'vendor', 'winfsp.msi') : path.join(__dirname, 'vendor', 'winfsp.msi');
 
@@ -367,7 +368,9 @@ ipcMain.handle('abrirArquivo', wrap(async (p) => {
   if (!limpo.startsWith('/') || limpo.split('/').includes('..')) throw new Error('Caminho inválido.');
   const alvo = engine.destinoNoExplorador(limpo);
   if (!alvo) throw new Error('Monte a unidade primeiro.');
-  const destino = alvo.letra + ':' + (alvo.rel === '/' ? '\\' : alvo.rel.replace(/\//g, '\\'));
+  const destino = process.platform === 'win32'
+    ? alvo.letra + ':' + (alvo.rel === '/' ? '\\' : alvo.rel.replace(/\//g, '\\'))
+    : path.join(alvo.mountpoint || path.join(app.getPath('home'), 'TOP-SDD'), alvo.rel);
   const erro = await shell.openPath(destino);
   if (erro) throw new Error(erro);
   return true;

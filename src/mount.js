@@ -5,9 +5,15 @@
 // 50 MB por arquivo, elevado para 4 GB pelo instalador do WinFsp (main.js).
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
+// Windows: letra de unidade (rclone + WinFsp, ou net use de reserva).
+// Linux/macOS: pasta montada em ~/TOP-SDD/<nome> (rclone + FUSE/macFUSE).
+const EH_WINDOWS = process.platform === 'win32';
+
 function winfspInstalled() {
+  if (!EH_WINDOWS) return true; // fora do Windows quem monta é o FUSE/macFUSE
   const candidates = [
     'C:\\Program Files (x86)\\WinFsp\\bin\\winfsp-x64.dll',
     'C:\\Program Files\\WinFsp\\bin\\winfsp-x64.dll',
@@ -26,6 +32,11 @@ const driveExists = (L) => new Promise((resolve) => {
 
 async function freeLetters(skip) {
   const pular = new Set([].concat(skip || []).filter(Boolean));
+  if (!EH_WINDOWS) { // sem letras: A-Z viram nomes de pasta em ~/TOP-SDD
+    const todas = [];
+    for (let c = 65; c <= 90; c++) todas.push(String.fromCharCode(c));
+    return todas.filter((L) => !pular.has(L));
+  }
   const letters = [];
   for (let c = 65; c <= 90; c++) letters.push(String.fromCharCode(c)); // A: a Z: (só as livres são oferecidas)
   const used = await Promise.all(letters.map((L) => (pular.has(L) ? true : driveExists(L))));
@@ -82,6 +93,13 @@ class Mounter {
     this.proc = null;
     this.mode = null;
     this.letter = null;
+    this.mountpoint = null;
+  }
+
+  /** Pasta onde a unidade monta fora do Windows: ~/TOP-SDD/<nome>. */
+  _pastaMontagem(label, letter) {
+    const nome = String(label || letter || 'TOP-SDD').replace(/[\\/:*?"<>|]/g, '-').trim() || 'TOP-SDD';
+    return path.join(os.homedir(), 'TOP-SDD', nome);
   }
 
   _emptyConf() { const p = path.join(this.cacheDir, 'rclone-vazio.conf'); if (!fs.existsSync(p)) fs.writeFileSync(p, ''); return p; }
@@ -90,6 +108,10 @@ class Mounter {
 
   async mount({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho }) {
     letter = String(letter || 'T').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 1) || 'T';
+    if (!EH_WINDOWS) {
+      if (!this.hasRclone()) throw new Error('O rclone não veio junto nesta versão; não dá para montar a unidade.');
+      return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho });
+    }
     if (await driveExists(letter)) throw new Error(`A letra ${letter}: já está em uso. Escolha outra.`);
     if (this.hasRclone() && winfspInstalled()) return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho });
     if (!winfspInstalled()) this.log('WinFsp não encontrado — usando modo nativo do Windows (arquivos grandes podem falhar; instale o WinFsp pelo aviso no app).');
@@ -98,8 +120,10 @@ class Mounter {
 
   async _mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho }) {
     fs.mkdirSync(this.cacheDir, { recursive: true });
+    const alvo = EH_WINDOWS ? `${letter}:` : this._pastaMontagem(label, letter);
+    if (!EH_WINDOWS) fs.mkdirSync(alvo, { recursive: true });
     const args = [
-      'mount', ':webdav:', `${letter}:`,
+      'mount', ':webdav:', alvo,
       `--webdav-url=${urlDaUnidade(port, caminho)}`,
       `--webdav-bearer-token=${token}`,
       '--webdav-vendor=other',
@@ -126,13 +150,13 @@ class Mounter {
       '--low-level-retries=20',
       `--transfers=${velocidade === 'maximo' ? 8 : velocidade === 'turbo' ? 4 : 2}`,
       `--cache-dir=${this.cacheDir}`,
-      `--volname=${label || 'TOP-SDD'}`,
-      '-o', 'FileSystemName=TOP-SDD',
+      ...(process.platform !== 'linux' ? [`--volname=${label || 'TOP-SDD'}`] : []),
+      ...(EH_WINDOWS ? ['-o', 'FileSystemName=TOP-SDD'] : []),
       '--log-level=NOTICE',
       '--no-checksum',
       `--config=${this._emptyConf()}`,
     ];
-    this.log('Montando com rclone em', `${letter}:`, label ? `(${label})` : '', comCache ? '(com cache no disco)' : '(envio direto, sem cache no disco)');
+    this.log('Montando com rclone em', EH_WINDOWS ? `${letter}:` : alvo, label ? `(${label})` : '', comCache ? '(com cache no disco)' : '(envio direto, sem cache no disco)');
     const proc = spawn(this.rclonePath, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     this.proc = proc;
     let lastErr = '';
@@ -144,8 +168,9 @@ class Mounter {
     let exited = false;
     proc.on('exit', (code) => { exited = true; this.log('rclone saiu com código', code); if (this.proc === proc) { this.proc = null; this.mode = null; this.letter = null; if (this.onUnexpectedExit) this.onUnexpectedExit(code); } });
     for (let i = 0; i < 60; i++) {
-      if (exited) throw new Error('rclone não conseguiu montar: ' + lastErr);
-      if (await driveExists(letter)) { this.mode = 'rclone'; this.letter = letter; return { mode: 'rclone', letter }; }
+      if (exited) throw new Error('rclone não conseguiu montar: ' + lastErr + (process.platform === 'darwin' ? ' No Mac é preciso instalar o macFUSE (macfuse.github.io) uma vez.' : ''));
+      if (EH_WINDOWS && await driveExists(letter)) { this.mode = 'rclone'; this.letter = letter; this.mountpoint = alvo; return { mode: 'rclone', letter, mountpoint: alvo }; }
+      if (!EH_WINDOWS && i >= 6) { this.mode = 'rclone'; this.letter = letter; this.mountpoint = alvo; return { mode: 'rclone', letter, mountpoint: alvo }; }
       await sleep(500);
     }
     this.unmount();
@@ -176,15 +201,18 @@ class Mounter {
   async unmount() {
     const letter = this.letter;
     if (this.mode === 'netuse' && letter) await this._run('net', ['use', `${letter}:`, '/delete', '/y']);
+    if (!EH_WINDOWS && this.mountpoint) {
+      await this._run(process.platform === 'darwin' ? 'umount' : 'fusermount', process.platform === 'darwin' ? [this.mountpoint] : ['-u', this.mountpoint]);
+    }
     if (this.proc) {
       const p = this.proc;
       this.proc = null;
       try { p.kill(); } catch {}
       // garante que o processo saiu (o WinFsp desmonta junto)
-      await this._run('taskkill', ['/PID', String(p.pid), '/T', '/F']);
+      if (EH_WINDOWS) await this._run('taskkill', ['/PID', String(p.pid), '/T', '/F']);
     }
-    this.mode = null; this.letter = null;
+    this.mode = null; this.letter = null; this.mountpoint = null;
   }
 }
 
-module.exports = { Mounter, winfspInstalled, freeLetters, driveExists, limparCacheAntigo, urlDaUnidade };
+module.exports = { Mounter, winfspInstalled, freeLetters, driveExists, limparCacheAntigo, urlDaUnidade, EH_WINDOWS };

@@ -127,7 +127,7 @@ const pedir = (port, method, p, { headers, body } = {}) => new Promise((resolve,
 
   // abrir caminho escolhe a unidade mais específica
   engine._montadas.set(idJogos, { letter: 'G', mode: 'rclone', nome: 'Games 2026', caminho: '/Games 2026' });
-  assert.deepStrictEqual(engine.destinoNoExplorador('/Games 2026/jogo.iso'), { letra: 'G', rel: '/jogo.iso', nome: 'Games 2026', tam: 11 });
+  assert.deepStrictEqual(engine.destinoNoExplorador('/Games 2026/jogo.iso'), { letra: 'G', rel: '/jogo.iso', nome: 'Games 2026', tam: 11, mountpoint: null });
   assert.strictEqual(engine.destinoNoExplorador('/foto.jpg').letra, 'T');
 
   // excluir unidade não apaga pasta nem arquivos

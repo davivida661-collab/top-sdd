@@ -732,10 +732,10 @@ class Engine {
       }
       throw e;
     }
-    this._montadas.set(id, { letter: r.letter, mode: r.mode, nome: unidade.nome, caminho: unidade.caminho });
+    this._montadas.set(id, { letter: r.letter, mode: r.mode, nome: unidade.nome, caminho: unidade.caminho, mountpoint: r.mountpoint || null });
     this._salvarLetra(id, r.letter);
     this._atualizarStatusMontagem();
-    if (id === ID_PRINCIPAL && r.mode === 'rclone' && this.config.miniaturas !== false) this.miniaturas.iniciar();
+    if (id === ID_PRINCIPAL && r.mode === 'rclone' && process.platform === 'win32' && this.config.miniaturas !== false) this.miniaturas.iniciar();
     this._limparDisco(mounter, r.mode === 'rclone' && this._modoEnvio() === 'cache');
     this.log(`Unidade "${unidade.nome}" (${r.letter}:) montada (${r.mode === 'rclone' ? 'modo completo' : 'modo nativo'}).`);
     this._emit();
@@ -1001,10 +1001,10 @@ class Engine {
     for (const u of listarUnidades(this.index, this.config)) {
       const info = this._montadas.get(u.id);
       if (!info) continue;
-      if (u.principal) { if (!melhor) melhor = { letra: info.letter, rel: caminho, nome: u.nome }; continue; }
+      if (u.principal) { if (!melhor) melhor = { letra: info.letter, rel: caminho, nome: u.nome, mountpoint: info.mountpoint || null }; continue; }
       if (chaveCaminho(caminho) === chaveCaminho(u.caminho) || chaveCaminho(caminho).startsWith(chaveCaminho(u.caminho) + '/')) {
         const rel = caminho.slice(u.caminho.length) || '/';
-        if (!melhor || u.caminho.length > (melhor.tam || 0)) melhor = { letra: info.letter, rel, nome: u.nome, tam: u.caminho.length };
+        if (!melhor || u.caminho.length > (melhor.tam || 0)) melhor = { letra: info.letter, rel, nome: u.nome, tam: u.caminho.length, mountpoint: info.mountpoint || null };
       }
     }
     return melhor;
