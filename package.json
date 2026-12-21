@@ -21,7 +21,9 @@
       "preload.js",
       "src/**",
       "renderer/**",
-      "assets/**"
+      "assets/**",
+      "!**/node_modules/bufferutil/prebuilds/**",
+      "!**/node_modules/utf-8-validate/prebuilds/**"
     ],
     "extraResources": [
       {
@@ -89,6 +91,7 @@
       "identity": "-",
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
+      "x64ArchFiles": "**/node_modules/{bufferutil,utf-8-validate}/prebuilds/**/*.node",
       "artifactName": "TOP-SDD-${version}-mac-universal.${ext}"
     }
   },
