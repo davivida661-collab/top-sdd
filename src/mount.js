@@ -165,10 +165,15 @@ class Mounter {
       `--transfers=${velocidade === 'maximo' ? 8 : velocidade === 'turbo' ? 4 : 2}`,
       `--cache-dir=${this.cacheDir}`,
       ...(process.platform !== 'linux' ? [`--volname=${label || 'TOP-SDD'}`] : []),
-      // Apresentar como NTFS: com nome próprio, jogo/programa que confere o
-      // sistema de arquivos recusava a unidade (erro 1005, "o volume não
-      // contém um sistema de arquivos reconhecido") e não criava cache nela.
-      ...(EH_WINDOWS ? ['-o', 'FileSystemName=NTFS'] : []),
+      // Unidade reconhecida por completo pelo Windows: NTFS + prefixo de
+      // volume (modo rede do WinFsp) + serial fixo. Sem o prefixo, jogo que
+      // resolve o caminho do cache (canonicalize) recebia o erro 1005, "o
+      // volume não contém um sistema de arquivos reconhecido", mesmo com a
+      // unidade abrindo normal no Explorador (log do Larp, 22/12/2026).
+      ...(EH_WINDOWS ? ['-o', 'FileSystemName=NTFS',
+        '-o', `VolumePrefix=\\TOP-SDD\\${letter}`,
+        '-o', `VolumeSerialNumber=54${letter.charCodeAt(0).toString(16).toUpperCase()}5344`,
+        '-o', 'SectorSize=512', '-o', 'SectorsPerAllocationUnit=8'] : []),
       '--log-level=NOTICE',
       '--no-checksum',
       `--config=${this._emptyConf()}`,
