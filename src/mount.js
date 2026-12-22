@@ -122,7 +122,11 @@ class Mounter {
   async mount({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho }) {
     letter = String(letter || 'T').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 1) || 'T';
     if (!EH_WINDOWS) {
-      if (!macfuseInstalled()) throw new Error('Falta o macFUSE para montar a unidade no Mac. Instale uma vez em macfuse.github.io, permita a extensão do sistema em Ajustes do Sistema → Privacidade e Segurança, reinicie o Mac e abra o TOP-SDD de novo.');
+      // Mac sem macFUSE: monta pelo WebDAV nativo do macOS (mount_webdav),
+      // sem instalar extensão, sem administrador e sem reiniciar.
+      if (process.platform === 'darwin' && !macfuseInstalled()) {
+        return this._mountWebdavMac({ letter, port, token, label, caminho });
+      }
       if (!this.hasRclone()) throw new Error('O rclone não veio junto nesta versão; não dá para montar a unidade.');
       return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho });
     }
@@ -197,13 +201,30 @@ class Mounter {
     let exited = false;
     proc.on('exit', (code) => { exited = true; this.log('rclone saiu com código', code); if (this.proc === proc) { this.proc = null; this.mode = null; this.letter = null; if (this.onUnexpectedExit) this.onUnexpectedExit(code); } });
     for (let i = 0; i < 60; i++) {
-      if (exited) throw new Error('rclone não conseguiu montar: ' + lastErr + (process.platform === 'darwin' ? ' No Mac é preciso instalar o macFUSE (macfuse.github.io) uma vez.' : ''));
+      if (exited) throw new Error('rclone não conseguiu montar: ' + lastErr);
       if (EH_WINDOWS && await driveExists(letter)) { this.mode = 'rclone'; this.letter = letter; this.mountpoint = alvo; return { mode: 'rclone', letter, mountpoint: alvo }; }
       if (!EH_WINDOWS && i >= 6) { this.mode = 'rclone'; this.letter = letter; this.mountpoint = alvo; return { mode: 'rclone', letter, mountpoint: alvo }; }
       await sleep(500);
     }
     this.unmount();
     throw new Error('Tempo esgotado esperando a unidade aparecer. ' + lastErr);
+  }
+
+  async _mountWebdavMac({ letter, port, token, label, caminho }) {
+    const alvo = this._pastaMontagem(label, letter);
+    fs.mkdirSync(alvo, { recursive: true });
+    const base = urlDaUnidade(port, caminho).replace('http://', `http://top-sdd:${encodeURIComponent(token)}@`);
+    this.log('Montando pelo WebDAV nativo do Mac em', alvo, label ? `(${label})` : '');
+    const r = await this._run('/sbin/mount_webdav', [base, alvo]);
+    for (let i = 0; i < 20; i++) {
+      const m = await this._run('/sbin/mount', []);
+      if (m.out.includes(` on ${alvo} `) || m.out.includes(` on ${alvo}(`)) {
+        this.mode = 'webdav-mac'; this.letter = letter; this.mountpoint = alvo;
+        return { mode: 'webdav-mac', letter, mountpoint: alvo };
+      }
+      await sleep(500);
+    }
+    throw new Error('O Mac não conseguiu montar a unidade pelo WebDAV nativo. ' + (r.out || '').trim().slice(0, 300));
   }
 
   _run(cmd, args) {
