@@ -132,9 +132,9 @@ function get(port, p, range) {
   // ---------- criptografia ligada ----------
   chaveAtiva = chave; tg.chave = chave;
   const segredo = Buffer.concat([Buffer.from('MZ segredo '), crypto.randomBytes(14 * MB)]);
-  assert.strictEqual(await put(port, '/Pasta/segredo.pdf', segredo), 409); // pasta pai não existe
-  index.mkdir('/Pasta');
+  // pasta pai não existe: cria o caminho que falta (cache aninhado de jogo) e aceita
   assert.strictEqual(await put(port, '/Pasta/segredo.pdf', segredo), 201);
+  assert.ok(index.get('/Pasta'), 'pasta pai criada automaticamente');
   n = index.get('/Pasta/segredo.pdf');
   m = reg.msgs.get(n.parts[0].msgId);
   assert.ok(n.parts[0].cx, 'parte marcada como cifrada');
