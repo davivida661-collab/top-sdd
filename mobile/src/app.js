@@ -2,6 +2,8 @@
 /* TOP-SDD celular (Android): mesmo índice/canais do app de computador.
    Login por telefone+código, navegar, buscar, baixar, enviar, criar pasta,
    renomear e apagar (o índice volta para o canal, igual ao PC). */
+import { Buffer } from 'buffer';
+globalThis.Buffer = Buffer; // o GramJS usa Buffer, que o navegador/WebView não tem
 import { TelegramClient, Api } from 'telegram';
 import { StringSession } from 'telegram/sessions';
 import { computeCheck } from 'telegram/Password';

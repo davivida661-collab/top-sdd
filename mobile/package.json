@@ -1,1 +1,27 @@
-{"dependencies":{"@capacitor/android":"^7.0.0","@capacitor/core":"^7.0.0","telegram":"^2.26.22"},"description":"TOP-SDD para celular (Android): Telegram como HD gigante","devDependencies":{"@capacitor/cli":"^7.0.0","esbuild":"^0.25.0"},"name":"top-sdd-celular","private":true,"scripts":{"build":"esbuild src/app.js --bundle --minify --platform=browser --format=iife --outfile=www/app.js"},"version":"1.3.0"}
+{
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "telegram": "^2.26.22",
+    "buffer": "^6.0.3",
+    "crypto-browserify": "^3.12.1",
+    "events": "^3.3.0",
+    "path-browserify": "^1.0.1",
+    "util": "^0.12.5",
+    "assert": "^2.1.0",
+    "stream-browserify": "^3.0.0",
+    "os-browserify": "^0.3.0",
+    "constants-browserify": "^1.0.0"
+  },
+  "description": "TOP-SDD para celular (Android): Telegram como HD gigante",
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0",
+    "esbuild": "^0.25.0"
+  },
+  "name": "top-sdd-celular",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/app.js --bundle --minify --platform=browser --format=iife --define:process.env.NODE_ENV='\"production\"' --define:global=globalThis --alias:crypto=crypto-browserify --alias:events=events --alias:path=path-browserify --alias:util=util --alias:fs=./src/vazio.js --outfile=www/app.js --alias:assert=assert --alias:stream=stream-browserify --alias:os=os-browserify/browser --alias:net=./src/vazio.js --alias:constants=constants-browserify"
+  },
+  "version": "1.3.0"
+}
