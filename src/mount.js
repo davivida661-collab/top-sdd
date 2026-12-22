@@ -165,7 +165,10 @@ class Mounter {
       `--transfers=${velocidade === 'maximo' ? 8 : velocidade === 'turbo' ? 4 : 2}`,
       `--cache-dir=${this.cacheDir}`,
       ...(process.platform !== 'linux' ? [`--volname=${label || 'TOP-SDD'}`] : []),
-      ...(EH_WINDOWS ? ['-o', 'FileSystemName=TOP-SDD'] : []),
+      // Apresentar como NTFS: com nome próprio, jogo/programa que confere o
+      // sistema de arquivos recusava a unidade (erro 1005, "o volume não
+      // contém um sistema de arquivos reconhecido") e não criava cache nela.
+      ...(EH_WINDOWS ? ['-o', 'FileSystemName=NTFS'] : []),
       '--log-level=NOTICE',
       '--no-checksum',
       `--config=${this._emptyConf()}`,

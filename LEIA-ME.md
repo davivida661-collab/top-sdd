@@ -22,6 +22,8 @@ Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 
 ## Histórico
 
+- **1.2.3** (22/12/2026) — **Jogo criando cache na unidade** (erro 1005, “o volume não contém um sistema de arquivos reconhecido”, ex.: `Larp/cache/images` na T:): a unidade agora se apresenta como **NTFS** para o Windows e criar pasta/arquivo em caminho aninhado cria as pastas que faltam em vez de recusar.
+
 - **Celular (Android)** (21/12/2026) — app completo em `mobile/`: login por telefone+código (com senha de duas etapas), mesmo canal/índice do computador, navegar, buscar, baixar, enviar, criar pasta, renomear e apagar. APK anexado no Releases.
 
 - **1.2.0** (21/12/2026) — **Todos os sistemas** (pedido do Davi): além do Windows, versões para **Linux** (AppImage, unidade montada em `~/TOP-SDD/<nome>` via FUSE) e **macOS** (dmg/zip, via macFUSE). Android/iPhone não montam unidade de disco desse jeito; neles o acesso continua pelo app do Telegram.

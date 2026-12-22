@@ -311,7 +311,8 @@ class DriveServer {
   async _put(req, res, p) {
     if (p === '/') { res.writeHead(405); return res.end(); }
     const parent = this.index.get(parentOf(p));
-    if (!parent || parent.type !== 'dir') { await this._readBody(req, Infinity); res.writeHead(409); return res.end('Pasta pai não existe'); }
+    if (parent && parent.type !== 'dir') { await this._readBody(req, Infinity); res.writeHead(409); return res.end('Pasta pai não existe'); }
+    if (!parent) this.index.mkdirp(parentOf(p)); // cache aninhado: cria o caminho que falta
     const existing = this.index.get(p);
     if (existing && existing.type === 'dir') { await this._readBody(req, Infinity); res.writeHead(405); return res.end(); }
 
@@ -436,8 +437,11 @@ class DriveServer {
   async _mkcol(req, res, p) {
     await this._readBody(req);
     if (this.index.get(p)) { res.writeHead(405); return res.end(); }
-    const parent = this.index.get(parentOf(p));
-    if (!parent) { res.writeHead(409); return res.end(); }
+    // Jogo/programa cria cache aninhado de uma vez (ex.: Larp/cache/images):
+    // criar as pastas do caminho que faltam em vez de recusar com 409.
+    const faltando = [];
+    for (let a = parentOf(p); a !== '/' && !this.index.get(a); a = parentOf(a)) faltando.unshift(a);
+    for (const a of faltando) { this.index.mkdir(a); if (this.ganchos.aoCriarPasta) this.ganchos.aoCriarPasta(a); }
     this.index.mkdir(p);
     if (this.ganchos.aoCriarPasta) this.ganchos.aoCriarPasta(p);
     res.writeHead(201);
