@@ -22,6 +22,8 @@ Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 
 ## Histórico
 
+- **1.2.5** (22/12/2026) — **Montagem quebrada na 1.2.4** (`failed to umount FUSE fs: mount failed`): prefixo manual do WinFsp removido; modo rede agora pela flag oficial do rclone (`--network-mode`, nome único por letra) e, se recusar, monta automaticamente no modo disco antigo em vez de ficar sem unidade.
+
 - **1.2.4** (22/12/2026) — **Erro 1005 resolvendo caminho do cache** (log do Larp na 1.2.3 já remontada): montagem Windows agora com `VolumePrefix` (modo rede do WinFsp), serial fixo por letra e setor de 512, para o Windows reconhecer o volume por completo ao resolver caminhos.
 
 - **1.2.3** (22/12/2026) — **Jogo criando cache na unidade** (erro 1005, “o volume não contém um sistema de arquivos reconhecido”, ex.: `Larp/cache/images` na T:): a unidade agora se apresenta como **NTFS** para o Windows e criar pasta/arquivo em caminho aninhado cria as pastas que faltam em vez de recusar.

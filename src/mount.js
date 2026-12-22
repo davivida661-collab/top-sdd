@@ -127,12 +127,21 @@ class Mounter {
       return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho });
     }
     if (await driveExists(letter)) throw new Error(`A letra ${letter}: já está em uso. Escolha outra.`);
-    if (this.hasRclone() && winfspInstalled()) return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho });
+    if (this.hasRclone() && winfspInstalled()) {
+      try {
+        return await this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede: true });
+      } catch (e) {
+        // Modo rede recusado (ex.: 1.2.4 com prefixo manual): monta do jeito
+        // antigo em vez de deixar o usuário sem unidade.
+        this.log('Montagem em modo rede falhou, tentando modo disco:', e.message);
+        return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede: false });
+      }
+    }
     if (!winfspInstalled()) this.log('WinFsp não encontrado — usando modo nativo do Windows (arquivos grandes podem falhar; instale o WinFsp pelo aviso no app).');
     return this._mountNetUse({ letter, port, token, caminho });
   }
 
-  async _mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho }) {
+  async _mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede }) {
     fs.mkdirSync(this.cacheDir, { recursive: true });
     const alvo = EH_WINDOWS ? `${letter}:` : this._pastaMontagem(label, letter);
     if (!EH_WINDOWS) fs.mkdirSync(alvo, { recursive: true });
@@ -164,16 +173,14 @@ class Mounter {
       '--low-level-retries=20',
       `--transfers=${velocidade === 'maximo' ? 8 : velocidade === 'turbo' ? 4 : 2}`,
       `--cache-dir=${this.cacheDir}`,
-      ...(process.platform !== 'linux' ? [`--volname=${label || 'TOP-SDD'}`] : []),
-      // Unidade reconhecida por completo pelo Windows: NTFS + prefixo de
-      // volume (modo rede do WinFsp) + serial fixo. Sem o prefixo, jogo que
-      // resolve o caminho do cache (canonicalize) recebia o erro 1005, "o
-      // volume não contém um sistema de arquivos reconhecido", mesmo com a
-      // unidade abrindo normal no Explorador (log do Larp, 22/12/2026).
-      ...(EH_WINDOWS ? ['-o', 'FileSystemName=NTFS',
-        '-o', `VolumePrefix=\\TOP-SDD\\${letter}`,
-        '-o', `VolumeSerialNumber=54${letter.charCodeAt(0).toString(16).toUpperCase()}5344`,
-        '-o', 'SectorSize=512', '-o', 'SectorsPerAllocationUnit=8'] : []),
+      ...(process.platform !== 'linux' ? [`--volname=${EH_WINDOWS && rede ? `${String(label || 'TOP-SDD').replace(/\s+/g, '-')}-${letter}` : (label || 'TOP-SDD')}`] : []),
+      // Unidade reconhecida por completo pelo Windows: NTFS + modo rede do
+      // rclone (--network-mode). Sem isso, jogo que resolve o caminho do
+      // cache (canonicalize) recebia o erro 1005, "o volume não contém um
+      // sistema de arquivos reconhecido" (log do Larp, 22/12/2026). Prefixo
+      // manual do WinFsp (1.2.4) fazia a montagem falhar: não usar.
+      ...(EH_WINDOWS ? ['-o', 'FileSystemName=NTFS'] : []),
+      ...(EH_WINDOWS && rede ? ['--network-mode'] : []),
       '--log-level=NOTICE',
       '--no-checksum',
       `--config=${this._emptyConf()}`,
