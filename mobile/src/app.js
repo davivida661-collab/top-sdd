@@ -8,6 +8,7 @@ import { TelegramClient, Api } from 'telegram';
 import { StringSession } from 'telegram/sessions';
 import { computeCheck } from 'telegram/Password';
 import { CustomFile } from 'telegram/client/uploads';
+import { Filesystem, Directory } from '@capacitor/filesystem';
 
 // Substituídos na compilação pelos secrets do GitHub (nunca ficam no código).
 const API_ID = Number('__TOP_SDD_API_ID__');
@@ -33,7 +34,10 @@ let phoneCodeHash = null;
 
 function novoCliente() {
   const sessao = new StringSession(localStorage.getItem('top-sdd-sessao') || '');
-  return new TelegramClient(sessao, API_ID, API_HASH, { connectionRetries: 5 });
+  return new TelegramClient(sessao, API_ID, API_HASH, {
+    connectionRetries: 10, autoReconnect: true, useWSS: true,
+    deviceModel: 'TOP-SDD Celular', appVersion: '1.3.0', systemVersion: 'Android',
+  });
 }
 function salvarSessao() {
   try { localStorage.setItem('top-sdd-sessao', client.session.save()); } catch {}
@@ -114,13 +118,26 @@ async function baixar(node) {
       if (!msg) throw new Error('Uma parte do arquivo não foi encontrada no Telegram.');
       pedacos.push(Buffer.from(await client.downloadMedia(msg, {})));
     }
-    const blob = new Blob(pedacos);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = base(node.path);
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-    status(`Baixado: ${base(node.path)}`);
+    const tudo = Buffer.concat(pedacos);
+    try {
+      // No Android, grava de verdade em Documentos/TOP-SDD (o clique de
+      // download do navegador não salva arquivo dentro do app).
+      await Filesystem.writeFile({
+        path: 'TOP-SDD/' + base(node.path),
+        data: tudo.toString('base64'),
+        directory: Directory.Documents,
+        recursive: true,
+      });
+      status(`Baixado para Documentos/TOP-SDD/${base(node.path)}`);
+    } catch {
+      const blob = new Blob([tudo]);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = base(node.path);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      status(`Baixado: ${base(node.path)}`);
+    }
   } catch (e) { status('Erro ao baixar: ' + e.message); }
 }
 
