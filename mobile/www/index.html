@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TOP-SDD</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0e1116; color: #e8edf4; }
+  header { padding: 16px; background: #151b24; position: sticky; top: 0; }
+  h1 { margin: 0; font-size: 22px; } h1 span { color: #4da3ff; }
+  .sub { color: #93a4bb; font-size: 13px; margin-top: 2px; }
+  main { padding: 16px; max-width: 720px; margin: 0 auto; }
+  input, button { font: inherit; border-radius: 10px; border: 1px solid #2a3648; padding: 12px; }
+  input { width: 100%; background: #151b24; color: #e8edf4; margin: 6px 0; }
+  button { background: #1d2736; color: #e8edf4; cursor: pointer; }
+  button.prim { background: #2470d8; border-color: #2470d8; width: 100%; font-weight: 700; }
+  .linha { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 12px; background: #151b24; border: 1px solid #232f42; border-radius: 12px; margin: 8px 0; }
+  .item .nome { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .tam { color: #93a4bb; font-size: 12px; }
+  .oculto { display: none !important; }
+  #status { color: #ffd479; min-height: 20px; margin: 8px 0; font-size: 14px; }
+  .caminho { color: #93a4bb; margin: 8px 0; word-break: break-all; }
+</style>
+</head>
+<body>
+<header><h1>TOP<span>-SDD</span></h1><div class="sub">Telegram como HD gigante — 1 EB ∞</div></header>
+<main>
+  <div id="status"></div>
+
+  <section id="telaLogin">
+    <p>Entre com seu número do Telegram. O código chega no app do Telegram.</p>
+    <input id="telefone" type="tel" placeholder="+55 11 99999-9999" autocomplete="tel">
+    <button class="prim" id="btCodigo">Receber código</button>
+    <div id="blocoCodigo" class="oculto">
+      <input id="codigo" type="number" placeholder="Código que chegou no Telegram">
+      <input id="senha" type="password" placeholder="Senha de duas etapas (se tiver)" class="oculto">
+      <button class="prim" id="btEntrar">Entrar</button>
+    </div>
+  </section>
+
+  <section id="telaArquivos" class="oculto">
+    <input id="busca" type="search" placeholder="Buscar em todos os arquivos...">
+    <div class="caminho" id="caminho">/</div>
+    <div class="linha">
+      <button id="btVoltar">⬅ Voltar</button>
+      <button id="btEnviar">⬆ Enviar arquivo</button>
+      <button id="btPasta">📁 Nova pasta</button>
+      <button id="btAtualizar">↻ Atualizar</button>
+      <button id="btSair">Sair</button>
+    </div>
+    <input id="arquivo" type="file" multiple class="oculto">
+    <div id="lista"></div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
