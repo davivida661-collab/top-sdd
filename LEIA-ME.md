@@ -22,6 +22,8 @@ Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 
 ## Histórico
 
+- **1.2.7** (22/12/2026) — **Steam: erro de gravação de disco** em arquivo grande (`.pak` do PUBG Test Server): escrita do cache mais paciente (`--vfs-write-back=5s`, sem reiniciar envio no meio da gravação aleatória da Steam), buffer de 16M e leitura adiantada de 128M. Cache precisa ser maior que o jogo e o disco C: precisa ter esse espaço livre.
+
 - **1.2.6** (22/12/2026) — **Mac sem macFUSE**: sem o macFUSE instalado, a unidade monta pelo WebDAV nativo do macOS (`mount_webdav`) em `~/TOP-SDD/<nome>` — sem instalar extensão, sem administrador e sem reiniciar. Com macFUSE presente, continua o rclone com cache.
 
 - **1.2.5** (22/12/2026) — **Montagem quebrada na 1.2.4** (`failed to umount FUSE fs: mount failed`): prefixo manual do WinFsp removido; modo rede agora pela flag oficial do rclone (`--network-mode`, nome único por letra) e, se recusar, monta automaticamente no modo disco antigo em vez de ficar sem unidade.
