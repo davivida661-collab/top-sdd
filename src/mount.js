@@ -81,17 +81,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 //   instalando/atualizando; esperar mais junta as regravações num envio só
 //   (a leitura de volta sai do cache local). O arquivo sujo fica no cache
 //   em disco e sobe na próxima abertura se o PC desligar no meio.
+// 1.3.0 (Steam "privilégios do arquivo ausentes" no Witcher 3): o write-back
+// longo da 1.2.9 (30s-120s) deixava o arquivo "sujo" no cache por muito tempo,
+// com o enviador segurando o arquivo local; a Steam então tentava mover/
+// apagar/renomear por cima e o Windows negava (arquivo em uso = privilégio
+// ausente para a Steam). Write-back curto de novo: o envio começa logo após
+// fechar e a janela de conflito encolhe. Os ganhos da 1.2.9 (dir-cache em
+// minutos, leitura pequena, prévia esperando) ficam.
 const PERFIS_MONTAGEM = {
+  equilibrado: { transfers: 4, checkers: 16, buffer: '16M', writeBack: '5s', readAhead: '128M', dirCache: '5m', attrTimeout: '30s', readChunk: '1M', pollCache: '1m' },
+  turbo: { transfers: 8, checkers: 24, buffer: '32M', writeBack: '5s', readAhead: '256M', dirCache: '15m', attrTimeout: '60s', readChunk: '2M', pollCache: '1m' },
+  maximo: { transfers: 12, checkers: 32, buffer: '32M', writeBack: '10s', readAhead: '256M', dirCache: '30m', attrTimeout: '60s', readChunk: '4M', pollCache: '1m' },
+};
+// Invocação da 1.2.9, guardada como reserva: se o rclone embutido recusar
+// alguma flag nova, monta do jeito que já funcionava em vez de deixar sem unidade.
+const PERFIS_LEGADO = {
   equilibrado: { transfers: 4, checkers: 16, buffer: '16M', writeBack: '30s', readAhead: '128M', dirCache: '5m', attrTimeout: '30s', readChunk: '1M', pollCache: '1m' },
   turbo: { transfers: 8, checkers: 24, buffer: '32M', writeBack: '60s', readAhead: '256M', dirCache: '15m', attrTimeout: '60s', readChunk: '2M', pollCache: '1m' },
   maximo: { transfers: 12, checkers: 32, buffer: '32M', writeBack: '120s', readAhead: '256M', dirCache: '30m', attrTimeout: '60s', readChunk: '4M', pollCache: '1m' },
-};
-// Invocação da 1.2.8, guardada como reserva: se o rclone embutido recusar
-// alguma flag nova, monta do jeito que já funcionava em vez de deixar sem unidade.
-const PERFIS_LEGADO = {
-  equilibrado: { transfers: 4, checkers: 8, buffer: '16M', writeBack: '10s', readAhead: '128M', dirCache: '10s', attrTimeout: null, readChunk: '16M', pollCache: '10s' },
-  turbo: { transfers: 8, checkers: 16, buffer: '32M', writeBack: '10s', readAhead: '256M', dirCache: '10s', attrTimeout: null, readChunk: '16M', pollCache: '10s' },
-  maximo: { transfers: 12, checkers: 24, buffer: '32M', writeBack: '15s', readAhead: '256M', dirCache: '10s', attrTimeout: null, readChunk: '16M', pollCache: '10s' },
 };
 
 function perfilMontagem(velocidade, legado) {
@@ -125,6 +132,10 @@ function argsMontagem({ alvo, letter, port, token, label, cacheSizeGB, comCache,
     // ("não pode acessar o dispositivo, caminho ou arquivo especificado").
     '--file-perms=0777',
     '--dir-perms=0777',
+    // umask padrão (022) mascara as permissões acima; 000 garante arquivo
+    // gravável/executável para qualquer processo (Steam roda parte como
+    // serviço/admin). Na reserva (legado) não vai, igual à 1.2.9.
+    ...(legado ? [] : ['--umask=000']),
     `--dir-cache-time=${p.dirCache}`,
     ...(p.attrTimeout ? [`--attr-timeout=${p.attrTimeout}`] : []),
     '--poll-interval=0',

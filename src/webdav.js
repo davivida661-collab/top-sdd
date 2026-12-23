@@ -33,6 +33,16 @@ const MIME = {
 
 const tagParte = (x) => (x.chat ? `${x.chat.type[0]}${x.chat.id || ''}.${x.msgId}` : x.msgId);
 
+// Steam (1.3.0, "privilégios do arquivo ausentes" no Witcher 3): a Steam
+// grava em steamapps/downloading, confere e MOVE para steamapps/common,
+// apagando e regravando o mesmo caminho várias vezes. Arquivo temporário
+// dela NÃO pode ir para a lixeira nem gerar versão: apagar tem que liberar
+// o caminho de verdade (semântica que a Steam espera ao retomar), e guardar
+// cada regravação de .acf/.pak só inchava o índice no meio da instalação.
+// Jogo instalado (common) continua com lixeira/versões normais.
+const ehSteamTemporario = (p) => /\/steamapps\/(downloading|temp|shadercache)\//i.test(p) || /\/steamapps\/workshop\/downloads\//i.test(p);
+const ehSteam = (p) => /\/steamapps\//i.test(p);
+
 // Modo nativo (net use, sem WinFsp): o cliente WebDAV do Windows não entende
 // "Bearer" e ficava pedindo usuário/senha na tela (erro 1223). Ele entende
 // Digest: o net use recebe usuário "top-sdd" + o token como senha, e aqui a
@@ -201,6 +211,12 @@ class DriveServer {
       const ext = path.extname(node.path).toLowerCase();
       props += `<D:resourcetype/><D:getcontentlength>${node.size || 0}</D:getcontentlength><D:getcontenttype>${MIME[ext] || 'application/octet-stream'}</D:getcontenttype><D:getetag>"${(node.parts || []).map(tagParte).join('-')}-${node.size}"</D:getetag>`;
     }
+    // Atributos Win32 explícitos e SEM somente-leitura (1.3.0): sem isto o
+    // cliente WebDAV do Windows (modo nativo) pode tratar o arquivo como
+    // readonly, e a Steam responde "privilégios do arquivo ausentes" ao
+    // tentar gravar/mover. 0x80 = arquivo normal, 0x10 = pasta; nunca 0x01.
+    props += `<Z:Win32FileAttributes>${isDir ? '00000010' : '00000080'}</Z:Win32FileAttributes>`;
+    props += `<Z:Win32CreationTime>${new Date(node.ctime || node.mtime || Date.now()).toUTCString()}</Z:Win32CreationTime><Z:Win32LastModifiedTime>${mtime}</Z:Win32LastModifiedTime><Z:Win32LastAccessTime>${mtime}</Z:Win32LastAccessTime>`;
     props += '<D:supportedlock><D:lockentry><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockentry></D:supportedlock>';
     return `<D:response><D:href>${esc(hrefOf(node.path, isDir))}</D:href><D:propstat><D:prop>${props}</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`;
   }
@@ -210,7 +226,7 @@ class DriveServer {
     const node = this.index.get(p);
     if (!node) { res.writeHead(404); return res.end(); }
     const depth = req.headers.depth === '0' ? 0 : (String(req.headers.depth || '').toLowerCase() === 'infinity' ? Infinity : 1);
-    let xml = '<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">';
+    let xml = '<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:" xmlns:Z="urn:schemas-microsoft-com:">';
     xml += this._propXml(node);
     if (depth > 0 && node.type === 'dir') {
       const filhos = depth === Infinity ? this.index.descendentes(p) : this.index.list(p);
@@ -228,8 +244,12 @@ class DriveServer {
     if (!node) { res.writeHead(404); return res.end(); }
     // Data de modificação de verdade: instalador e Steam conferem a data;
     // ignorar fazia a verificação achar o arquivo diferente e reinstalar/baixar de novo.
-    const dm = body.match(/<(?:[\w-]+:)?getlastmodified[^>]*>([^<]+)</);
+    const dm = body.match(/<(?:[\w-]+:)?getlastmodified[^>]*>([^<]+)</) || body.match(/<(?:[\w-]+:)?Win32LastModifiedTime[^>]*>([^<]+)</);
     if (dm) this.index.setMtime(p, Date.parse(dm[1].trim()));
+    // Win32FileAttributes: aceita e ignora de propósito (1.3.0). Se um
+    // instalador/Steam marcar somente-leitura e a gente guardasse, o arquivo
+    // ficaria readonly para sempre na unidade e a próxima gravação falharia
+    // com "privilégios ausentes". Na unidade do TOP-SDD arquivo é gravável.
     // Aceita (e ignora) as demais propriedades do Windows, respondendo OK para cada uma
     const names = [...body.matchAll(/<(?:[\w-]+:)?(Win32\w+|getlastmodified|[\w-]+)\s*(?:xmlns[^>]*)?>/g)].map((m) => m[1]).filter((n) => !['propertyupdate', 'set', 'prop', 'remove'].includes(n));
     const props = [...new Set(names)].map((n) => `<Z:${n} xmlns:Z="urn:schemas-microsoft-com:"/>`).join('');
@@ -373,7 +393,7 @@ class DriveServer {
 
     // grava no índice; a versão anterior vai para /TOP-SDD Versões (ou é apagada se ninguém mais usa)
     const size = parts.reduce((a, x) => a + x.size, 0);
-    if (this.versoes && existing && existing.type === 'file' && (existing.size || 0) > 0 && (existing.parts || []).length && !ehInterno(p)) {
+    if (this.versoes && existing && existing.type === 'file' && (existing.size || 0) > 0 && (existing.parts || []).length && !ehInterno(p) && !ehSteam(p)) {
       try {
         const destino = this.index.caminhoLivre(`${PASTA_VERSOES}${p}/${carimbo()} - ${name}`);
         this.index.mkdirp(parentOf(destino), true);
@@ -422,7 +442,7 @@ class DriveServer {
     const manter = this.ganchos.antesDeApagar ? this.ganchos.antesDeApagar(p) : false;
     // Lixeira: fora das pastas internas e das pastas-canal (que já são preservadas),
     // apagar só move para /TOP-SDD Lixeira. Apagar dentro dela é definitivo.
-    if (this.lixeira && !manter && !ehInterno(p) && !ehTopoInterno(p)) {
+    if (this.lixeira && !manter && !ehInterno(p) && !ehTopoInterno(p) && !ehSteamTemporario(p)) {
       const destino = this.index.arquivar(p, PASTA_LIXEIRA);
       this.log(`Movido para a lixeira: ${p} -> ${destino}`);
       res.writeHead(204);
@@ -457,6 +477,10 @@ class DriveServer {
       res.writeHead(403);
       return res.end('Esta pasta é uma unidade do TOP-SDD e precisa ficar na raiz. Renomeie a unidade no app.');
     }
+    // Steam move de downloading para common/<jogo>/...: se a pasta destino
+    // ainda não está no índice (cache de pasta), criar o caminho em vez de
+    // recusar o rename com 404, que na unidade vira acesso negado.
+    if (parentOf(dest) !== '/' && !this.index.get(parentOf(dest))) this.index.mkdirp(parentOf(dest));
     const overwrite = (req.headers.overwrite || 'T').toUpperCase() !== 'F';
     const existed = !!this.index.get(dest);
     const removed = req.method === 'MOVE' ? this.index.move(p, dest, overwrite) : this.index.copy(p, dest, overwrite);
@@ -479,4 +503,4 @@ class DriveServer {
   }
 }
 
-module.exports = { DriveServer, PART_SIZE, FAKE_TOTAL, CAPACIDADE: FAKE_TOTAL };
+module.exports = { DriveServer, PART_SIZE, FAKE_TOTAL, CAPACIDADE: FAKE_TOTAL, ehSteamTemporario, ehSteam };

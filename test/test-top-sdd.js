@@ -154,6 +154,44 @@ const pedir = (port, method, p, { body, headers } = {}) => new Promise((resolve,
   }
   console.log('OK: WebDAV 1 EB, partes, versões, lixeira e Depth infinity');
 
+  // ---- 1.3.0: Steam sem "privilégios ausentes" ----
+  {
+    const { ehSteamTemporario, ehSteam } = require('../src/webdav');
+    assert.ok(ehSteamTemporario('/SteamLibrary/steamapps/downloading/292030/file.pak'));
+    assert.ok(ehSteamTemporario('/steamapps/temp/x'));
+    assert.ok(!ehSteamTemporario('/steamapps/common/The Witcher 3/file.pak'), 'jogo instalado mantém lixeira');
+    assert.ok(ehSteam('/steamapps/appmanifest_292030.acf'));
+    const dir3 = tmp(); const idx3 = new IndexStore(path.join(dir3, 'i.json'));
+    const srv3 = new DriveServer({ index: idx3, storage, partSize: 1024 });
+    const port3 = await srv3.listen(0);
+    try {
+      await pedir(port3, 'PUT', '/steamapps/downloading/292030/a.pak', { body: '12345', headers: { 'Content-Length': '5' } });
+      let r = await pedir(port3, 'PROPFIND', '/steamapps/downloading/292030/a.pak', { headers: { Depth: '0' } });
+      assert.ok(r.body.includes('<Z:Win32FileAttributes>00000080</Z:Win32FileAttributes>'), 'arquivo normal, sem readonly');
+      assert.ok(!r.body.includes('00000001'), 'nunca atributo somente-leitura');
+      // MOVE para pasta destino ainda inexistente (downloading -> common novo)
+      r = await pedir(port3, 'MOVE', '/steamapps/downloading/292030/a.pak', { headers: { Destination: 'http://127.0.0.1/steamapps/common/Witcher3/a.pak' } });
+      assert.ok([201, 204].includes(r.status), 'rename Steam cria pasta destino: ' + r.status);
+      assert.ok(idx3.get('/steamapps/common/Witcher3/a.pak'));
+      // apagar temporário da Steam é definitivo, não vai para lixeira
+      await pedir(port3, 'PUT', '/steamapps/downloading/292030/b.tmp', { body: 'xy', headers: { 'Content-Length': '2' } });
+      const antes = apagadas.length;
+      r = await pedir(port3, 'DELETE', '/steamapps/downloading/292030/b.tmp');
+      assert.strictEqual(r.status, 204);
+      assert.strictEqual(idx3.descendentes(PASTA_LIXEIRA).filter((n) => n.type === 'file').length, 0, 'temporário Steam fora da lixeira');
+      assert.ok(apagadas.length > antes, 'temporário Steam apaga de verdade');
+      // regravar .acf não gera versão
+      await pedir(port3, 'PUT', '/steamapps/appmanifest_292030.acf', { body: 'um', headers: { 'Content-Length': '2' } });
+      await pedir(port3, 'PUT', '/steamapps/appmanifest_292030.acf', { body: 'dois', headers: { 'Content-Length': '4' } });
+      assert.strictEqual(idx3.descendentes(PASTA_VERSOES).filter((n) => n.type === 'file').length, 0, 'steamapps sem versões a cada regravação');
+      // PROPPATCH Win32LastModifiedTime vale; readonly é ignorado
+      r = await pedir(port3, 'PROPPATCH', '/steamapps/appmanifest_292030.acf', { body: '<?xml version="1.0"?><D:propertyupdate xmlns:D="DAV:" xmlns:Z="urn:schemas-microsoft-com:"><D:set><D:prop><Z:Win32FileAttributes>00000001</Z:Win32FileAttributes><Z:Win32LastModifiedTime>Wed, 01 Jan 2025 00:00:00 GMT</Z:Win32LastModifiedTime></D:prop></D:set></D:propertyupdate>' });
+      assert.strictEqual(r.status, 207);
+      assert.strictEqual(idx3.get('/steamapps/appmanifest_292030.acf').mtime, Date.parse('2025-01-01T00:00:00Z'), 'data Win32 aplicada');
+    } finally { await srv3.close(); }
+    console.log('OK: 1.3.0 Steam privilégios (Win32 sem readonly, rename, temporário definitivo)');
+  }
+
   // ---- perfis de velocidade ----
   const tg = new TelegramStorage({ apiId: 12345, apiHash: '0123456789abcdef0123456789abcdef', session: '', velocidade: 'turbo' });
   assert.strictEqual(tg.uploadParalelo, 12);
@@ -169,14 +207,14 @@ const pedir = (port, method, p, { body, headers } = {}) => new Promise((resolve,
   const { argsMontagem, perfilMontagem } = require('../src/mount');
   const baseArgs = { alvo: 'T:', letter: 'T', port: 1234, token: 't', label: 'TOP-SDD', comCache: true, caminho: '/', cacheDir: '/cache', conf: '/cache/rclone-vazio.conf' };
   const eq = argsMontagem({ ...baseArgs, velocidade: 'equilibrado' });
-  assert.ok(eq.includes('--transfers=4') && eq.includes('--checkers=16') && eq.includes('--vfs-write-back=30s'), 'equilibrado: mais paralelo, write-back paciente');
+  assert.ok(eq.includes('--transfers=4') && eq.includes('--checkers=16') && eq.includes('--vfs-write-back=5s') && eq.includes('--umask=000'), '1.3.0 equilibrado: write-back curto (Steam renomeia sem arquivo preso) + umask 000');
   const mx = argsMontagem({ ...baseArgs, velocidade: 'maximo' });
   assert.ok(mx.includes('--transfers=12') && mx.includes('--checkers=32') && mx.includes('--buffer-size=32M'), 'máximo com teto seguro');
   const legado = argsMontagem({ ...baseArgs, velocidade: 'turbo', legado: true });
-  assert.ok(legado.includes('--transfers=8') && legado.includes('--checkers=16') && legado.includes('--vfs-write-back=10s') && legado.includes('--dir-cache-time=10s') && !legado.some((a) => a.startsWith('--attr-timeout')), 'reserva = flags da 1.2.8');
+  assert.ok(legado.includes('--transfers=8') && legado.includes('--checkers=24') && legado.includes('--vfs-write-back=60s') && legado.includes('--dir-cache-time=15m') && legado.includes('--attr-timeout=60s') && !legado.includes('--umask=000'), 'reserva = flags exatas da 1.2.9');
   // ---- 1.2.9: Steam sem enxurrada de listagem nem download de 16M por arquivo pequeno ----
   assert.ok(eq.includes('--dir-cache-time=5m') && eq.includes('--attr-timeout=30s') && eq.includes('--vfs-read-chunk-size=1M') && eq.includes('--vfs-cache-poll-interval=1m'), 'equilibrado: cache de pasta/atributo em minutos, leitura pequena');
-  assert.ok(mx.includes('--dir-cache-time=30m') && mx.includes('--vfs-write-back=120s') && mx.includes('--vfs-read-chunk-size=4M'), 'máximo: instalação junta regravações');
+  assert.ok(mx.includes('--dir-cache-time=30m') && mx.includes('--vfs-write-back=10s') && mx.includes('--vfs-read-chunk-size=4M'), 'máximo: dir-cache longo, write-back curto');
   console.log('OK: 1.2.9 Steam na unidade');
   assert.strictEqual(perfilMontagem('qualquer-coisa').transfers, 4, 'velocidade desconhecida cai no equilibrado');
   const pkg = require('../package.json');
