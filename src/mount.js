@@ -146,11 +146,17 @@ function argsMontagem({ alvo, letter, port, token, label, cacheSizeGB, comCache,
     ...(p.checkers ? [`--checkers=${p.checkers}`] : []),
     `--cache-dir=${cacheDir}`,
     ...(process.platform !== 'linux' ? [`--volname=${ehWindows && rede ? `${String(label || 'TOP-SDD').replace(/\s+/g, '-')}-${letter}` : (label || 'TOP-SDD')}`] : []),
-    // Unidade reconhecida por completo pelo Windows: NTFS + modo rede do
-    // rclone (--network-mode). Sem isso, jogo que resolve o caminho do
-    // cache (canonicalize) recebia o erro 1005, "o volume não contém um
-    // sistema de arquivos reconhecido" (log do Larp, 22/12/2026). Prefixo
-    // manual do WinFsp (1.2.4) fazia a montagem falhar: não usar.
+    // 1.3.2 (pedido do Davi: unidade como armazenamento do PC, tipo
+    // pendrive/disco local, não servidor de rede): SEM --network-mode o
+    // rclone/WinFsp monta como disco fixo local (documentação oficial do
+    // rclone mount, "Mounting modes on windows": padrão = fixed disk;
+    // --network-mode = network share). Até a 1.3.1 montava em modo rede
+    // (desde a 1.2.5, pelo erro 1005 de canonicalize no log do Larp) e a
+    // Steam negava gravar/mover ("privilégios do arquivo ausentes" no
+    // Witcher 3 e no PixARK): programa que trata unidade de rede diferente
+    // de disco local. FileSystemName=NTFS fica (reconhecimento do volume).
+    // Se o modo local falhar, a reserva monta do jeito da 1.3.1 (rede).
+    // Prefixo manual do WinFsp (1.2.4) fazia a montagem falhar: não usar.
     ...(ehWindows ? ['-o', 'FileSystemName=NTFS'] : []),
     // 1.3.1 (Steam "privilégios ausentes" persistiu na 1.3.0): file-perms
     // 0777 NÃO vira controle total no Windows — a conversão POSIX->ACL do
@@ -243,16 +249,25 @@ class Mounter {
     if (await driveExists(letter)) throw new Error(`A letra ${letter}: já está em uso. Escolha outra.`);
     if (this.hasRclone() && winfspInstalled()) {
       try {
-        return await this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede: true });
+        // 1.3.2: disco LOCAL primeiro (sem --network-mode), como pendrive/
+        // disco do PC no Explorer. ACL FileSecurity e umask da 1.3.1 ficam.
+        const r = await this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede: false });
+        this.log('Unidade montada como disco local (não é unidade de rede).');
+        return r;
       } catch (e) {
-        // Modo rede recusado (ex.: 1.2.4 com prefixo manual): monta do jeito
-        // antigo em vez de deixar o usuário sem unidade. Se foi flag nova de
-        // velocidade recusada pelo rclone, a reserva usa as flags da 1.2.7.
-        this.log('Montagem nova falhou, tentando modo disco do jeito da 1.3.0:', e.message);
-        return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede: false, legado: true });
+        // Reserva 1: montagem exata da 1.3.1 (modo rede + FileSecurity).
+        this.log('Disco local falhou, tentando modo rede do jeito da 1.3.1:', e.message);
+        try {
+          return await this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede: true });
+        } catch (e2) {
+          // Reserva 2: flags da 1.3.0 (sem FileSecurity/umask), para WinFsp
+          // antigo que recuse a opção — nunca deixar sem unidade.
+          this.log('Modo rede também falhou, tentando do jeito da 1.3.0:', e2.message);
+          return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede: false, legado: true });
+        }
       }
     }
-    if (!winfspInstalled()) this.log('WinFsp não encontrado — usando modo nativo do Windows (arquivos grandes podem falhar; instale o WinFsp pelo aviso no app).');
+    if (!winfspInstalled()) this.log('WinFsp não encontrado — usando modo nativo do Windows (esse é unidade de rede WebDAV; arquivos grandes e Steam podem falhar; instale o WinFsp pelo aviso no app para montar como disco local).');
     return this._mountNetUse({ letter, port, token, caminho });
   }
 

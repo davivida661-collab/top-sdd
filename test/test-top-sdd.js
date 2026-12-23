@@ -217,6 +217,13 @@ const pedir = (port, method, p, { body, headers } = {}) => new Promise((resolve,
   assert.ok(win.includes('FileSecurity=D:P(A;;FA;;;WD)'), '1.3.1: controle total para Todos (inclui SYSTEM/admin da Steam)');
   const winLegado = argsMontagem({ ...baseArgs, velocidade: 'equilibrado', rede: false, ehWindows: true, legado: true });
   assert.ok(!winLegado.some((a) => a.startsWith('FileSecurity=')), 'reserva 1.3.0 sem FileSecurity (WinFsp antigo não perde a unidade)');
+  // ---- 1.3.2: disco local (pendrive/disco do PC), não unidade de rede ----
+  const winLocal = argsMontagem({ ...baseArgs, velocidade: 'equilibrado', rede: false, ehWindows: true });
+  assert.ok(!winLocal.includes('--network-mode'), '1.3.2: sem --network-mode = disco fixo local no Windows');
+  assert.ok(winLocal.includes('FileSecurity=D:P(A;;FA;;;WD)') && winLocal.includes('--umask=000') && winLocal.includes('FileSystemName=NTFS'), '1.3.2 local mantém ACL total, umask e NTFS');
+  assert.ok(!winLocal.some((a) => a.startsWith('--volname=TOP-SDD-')), '1.3.2 local: sem nome de compartilhamento de rede');
+  assert.ok(win.includes('--network-mode'), 'reserva 1.3.1: modo rede');
+  console.log('OK: 1.3.2 disco local, reserva rede 1.3.1');
   const { interpretarSteamElevado } = require('../src/mount');
   assert.strictEqual(interpretarSteamElevado('ELEVADO\r\n'), true);
   assert.strictEqual(interpretarSteamElevado(''), false);
