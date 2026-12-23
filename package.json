@@ -1,7 +1,7 @@
 {
   "name": "top-sdd",
   "version": "1.3.2",
-  "description": "TOP-SDD - use o Telegram como unidades de disco gigantes no Windows, Linux, Mac e Android, com várias unidades renomeáveis, lixeira, versões, biblioteca e pastas inteligentes, Steam na unidade com controle total e aviso de administrador",
+  "description": "TOP-SDD - use o Telegram como unidades de disco gigantes no Windows, Linux, Mac e Android, com várias unidades renomeáveis, lixeira, versões, biblioteca e pastas inteligentes, Steam na unidade como disco local do PC, com controle total e aviso de administrador",
   "main": "main.js",
   "author": "Davi",
   "license": "MIT",
