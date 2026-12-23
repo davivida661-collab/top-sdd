@@ -22,6 +22,8 @@ Visão geral, download, prints e como compilar: veja o [README.md](README.md).
 
 ## Histórico
 
+- **1.2.8** (23/12/2026) — **Mais rápido para instalar, nos dois sentidos** (Davi: "os dois"): (1) jogo/programa na unidade — montagem com mais transferências e conferências em paralelo por perfil de velocidade (equilibrado 4/8, turbo 8/16, máximo 12/24), write-back do cache mais paciente (10–15 s) e leitura adiantada maior no turbo/máximo; se o rclone recusar alguma flag nova, monta automaticamente com as flags da 1.2.7. (2) o próprio TOP-SDD — instalador sem os idiomas do Electron que ninguém usa (só pt-BR + inglês), cada plataforma carregando só o seu binário em `vendor/` (sem pacote Windows no Mac/Linux) e unidades extras montando em paralelo (até 4) na abertura, com a principal primeiro e letras reservadas para não disputar.
+
 - **1.2.7** (22/12/2026) — **Steam: erro de gravação de disco** em arquivo grande (`.pak` do PUBG Test Server): escrita do cache mais paciente (`--vfs-write-back=5s`, sem reiniciar envio no meio da gravação aleatória da Steam), buffer de 16M e leitura adiantada de 128M. Cache precisa ser maior que o jogo e o disco C: precisa ter esse espaço livre.
 
 - **1.2.6** (22/12/2026) — **Mac sem macFUSE**: sem o macFUSE instalado, a unidade monta pelo WebDAV nativo do macOS (`mount_webdav`) em `~/TOP-SDD/<nome>` — sem instalar extensão, sem administrador e sem reiniciar. Com macFUSE presente, continua o rclone com cache.

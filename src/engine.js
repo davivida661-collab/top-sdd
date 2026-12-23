@@ -71,6 +71,7 @@ class Engine {
     this.mounter = new Mounter({ rclonePath, cacheDir: path.join(this._pastaCache(), 'cache'), log: this.log });
     this.mounters = new Map([[ID_PRINCIPAL, this.mounter]]); // id da unidade -> Mounter
     this._montadas = new Map(); // id -> {letter, mode, nome, caminho} do que está montado agora
+    this._letrasEmMontagem = new Set(); // letras reservadas por montagens em andamento (paralelas)
     this.mounter.onUnexpectedExit = () => this._aoDesmontarInesperado(ID_PRINCIPAL);
     this.miniaturas = new Miniaturas({ dir: dataDir, index: this.index, letra: () => (this.mounter.mode === 'rclone' ? this.mounter.letter : null), log: this.log, onChange: () => this._emit() });
     this.user = null;
@@ -677,8 +678,8 @@ class Engine {
     this.saveConfig(this.config);
   }
 
-  async _letraLivrePara(unidade) {
-    const livres = await freeLetters([...this._montadas.values()].map((m) => m.letter));
+  async _letraLivrePara(unidade, evitar) {
+    const livres = await freeLetters([...[...this._montadas.values()].map((m) => m.letter), ...this._letrasEmMontagem, ...(evitar || [])]);
     if (!livres.length) throw new Error('Não há letra livre entre D: e Z: para montar outra unidade.');
     const inicial = unidade.nome.replace(/[^A-Za-z]/g, '').charAt(0).toUpperCase();
     if (inicial >= 'D' && livres.includes(inicial)) return inicial;
@@ -698,6 +699,21 @@ class Engine {
     const ocupadaPorOutra = [...this._montadas.entries()].find(([outroId, m]) => outroId !== id && m.letter === letra);
     if (letra && ocupadaPorOutra) throw new Error(`A letra ${letra}: já está sendo usada pela unidade "${ocupadaPorOutra[1].nome}".`);
     if (!letra) letra = await this._letraLivrePara(unidade);
+    // Montagens em paralelo (abertura do app): a letra fica reservada desde já
+    // para duas unidades não tentarem a mesma letra ao mesmo tempo.
+    if (this._letrasEmMontagem.has(letra)) {
+      if (!automatico) throw new Error(`A letra ${letra}: já está sendo usada por outra unidade.`);
+      letra = await this._letraLivrePara(unidade);
+    }
+    this._letrasEmMontagem.add(letra);
+    try {
+      return await this._montarUnidadeReservada(id, unidade, mounter, letra, automatico);
+    } finally {
+      this._letrasEmMontagem.delete(letra);
+    }
+  }
+
+  async _montarUnidadeReservada(id, unidade, mounter, letra, automatico) {
 
     if (!unidade.principal) {
       const node = this.index.get(unidade.caminho);
@@ -743,14 +759,39 @@ class Engine {
     return this.state();
   }
 
-  /** Monta todas as unidades (principal primeiro). Uma que falhar não impede as outras. */
+  /** Monta todas as unidades: a principal primeiro, as extras em paralelo
+   *  (até 4 de cada vez) para o app abrir com tudo montado mais rápido.
+   *  Uma que falhar não impede as outras. */
   async montarTodas() {
     if (!this.server) throw new Error('Conecte ao Telegram primeiro.');
     const erros = [];
-    for (const u of listarUnidades(this.index, this.config)) {
-      if (this._montadas.has(u.id)) continue;
-      try { await this.montarUnidade(u.id, null, { automatico: true }); }
-      catch (e) { erros.push(e); this.log(`Não consegui montar a unidade "${u.nome}":`, e.message); }
+    const pendentes = listarUnidades(this.index, this.config).filter((u) => !this._montadas.has(u.id));
+    const principal = pendentes.find((u) => u.id === ID_PRINCIPAL);
+    const extras = pendentes.filter((u) => u.id !== ID_PRINCIPAL);
+    if (principal) {
+      try { await this.montarUnidade(principal.id, null, { automatico: true }); }
+      catch (e) { erros.push(e); this.log(`Não consegui montar a unidade "${principal.nome}":`, e.message); }
+    }
+    // Letras das extras decididas antes, uma a uma, para o paralelo não
+    // disputar a mesma letra; a montagem em si vai em lotes de 4.
+    const atribuidas = new Set([...this._montadas.values()].map((m) => m.letter));
+    const plano = [];
+    for (const u of extras) {
+      let letra = '';
+      try { letra = u.letra ? validarLetra(u.letra) : ''; } catch { letra = ''; }
+      if (!letra || atribuidas.has(letra)) {
+        try { letra = await this._letraLivrePara(u, [...atribuidas]); }
+        catch (e) { erros.push(e); this.log(`Não consegui montar a unidade "${u.nome}":`, e.message); continue; }
+      }
+      atribuidas.add(letra);
+      plano.push({ u, letra });
+    }
+    for (let i = 0; i < plano.length; i += 4) {
+      const lote = plano.slice(i, i + 4);
+      const resultados = await Promise.allSettled(lote.map(({ u, letra }) => this.montarUnidade(u.id, letra, { automatico: true })));
+      resultados.forEach((r, j) => {
+        if (r.status === 'rejected') { erros.push(r.reason); this.log(`Não consegui montar a unidade "${lote[j].u.nome}":`, r.reason.message); }
+      });
     }
     this._emit();
     if (erros.length && !this._montadas.size) throw erros[0];

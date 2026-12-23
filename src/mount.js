@@ -65,6 +65,73 @@ function urlDaUnidade(port, caminho) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Perfis de montagem (1.2.8: instalar jogo/programa mais rápido). Mais
+// transferências/conferências em paralelo = muitos arquivos pequenos da
+// instalação andam juntos; write-back mais paciente = a Steam grava no cache
+// local sem o envio reiniciar no meio. Tetos conservadores para não estourar
+// memória (buffer é por arquivo aberto) nem provocar espera do Telegram.
+const PERFIS_MONTAGEM = {
+  equilibrado: { transfers: 4, checkers: 8, buffer: '16M', writeBack: '10s', readAhead: '128M' },
+  turbo: { transfers: 8, checkers: 16, buffer: '32M', writeBack: '10s', readAhead: '256M' },
+  maximo: { transfers: 12, checkers: 24, buffer: '32M', writeBack: '15s', readAhead: '256M' },
+};
+// Invocação da 1.2.7, guardada como reserva: se o rclone embutido recusar
+// alguma flag nova, monta do jeito antigo em vez de deixar sem unidade.
+const PERFIL_LEGADO = { transfers: null, checkers: null, buffer: '16M', writeBack: '5s', readAhead: '128M' };
+
+function perfilMontagem(velocidade, legado) {
+  if (legado) return { ...PERFIL_LEGADO, transfers: velocidade === 'maximo' ? 8 : velocidade === 'turbo' ? 4 : 2 };
+  return PERFIS_MONTAGEM[velocidade] || PERFIS_MONTAGEM.equilibrado;
+}
+
+const ERRO_FLAG_RCLONE = /unknown flag|unknown shorthand|invalid argument|failed to parse|flag provided but not defined/i;
+
+/** Argumentos do `rclone mount` (função pura, testável sem montar de verdade). */
+function argsMontagem({ alvo, letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede, cacheDir, conf, legado }) {
+  const p = perfilMontagem(velocidade, legado);
+  return [
+    'mount', ':webdav:', alvo,
+    `--webdav-url=${urlDaUnidade(port, caminho)}`,
+    `--webdav-bearer-token=${token}`,
+    '--webdav-vendor=other',
+    // Padrão: com cache no disco (armazenamento local): cópia rápida, download
+    // guardado no disco e edição direto na unidade. "Envio direto" (opção)
+    // manda para o Telegram sem gravar nada no disco local.
+    ...(comCache ? ['--vfs-cache-mode=full', `--vfs-cache-max-size=${cacheSizeGB || 50}G`, '--vfs-cache-max-age=720h', `--vfs-write-back=${p.writeBack}`, `--vfs-read-ahead=${p.readAhead}`,
+      // Instalação de programa/jogo: conferência rápida do cache (tamanho+data),
+      // limpeza frequente e nunca encher o disco C: até travar o Windows.
+      '--vfs-fast-fingerprint', '--vfs-cache-poll-interval=10s', '--vfs-cache-min-free-space=1G'] : ['--vfs-cache-mode=off']),
+    '--vfs-read-chunk-size=16M',
+    // Teto de 64M (antes 512M): pedido gigante que falha no meio derrubava a
+    // cópia inteira; em pedaços menores o rclone retoma sem recomeçar do zero.
+    '--vfs-read-chunk-size-limit=64M',
+    `--buffer-size=${p.buffer}`, // escrita/leitura de jogo (Steam) em blocos grandes sem travar
+    // Sem permissão de execução o Windows recusa abrir .exe da unidade
+    // ("não pode acessar o dispositivo, caminho ou arquivo especificado").
+    '--file-perms=0777',
+    '--dir-perms=0777',
+    '--dir-cache-time=10s',
+    '--poll-interval=0',
+    '--timeout=2h',
+    '--contimeout=30s',
+    '--low-level-retries=20',
+    `--transfers=${p.transfers}`,
+    ...(p.checkers ? [`--checkers=${p.checkers}`] : []),
+    `--cache-dir=${cacheDir}`,
+    ...(process.platform !== 'linux' ? [`--volname=${EH_WINDOWS && rede ? `${String(label || 'TOP-SDD').replace(/\s+/g, '-')}-${letter}` : (label || 'TOP-SDD')}`] : []),
+    // Unidade reconhecida por completo pelo Windows: NTFS + modo rede do
+    // rclone (--network-mode). Sem isso, jogo que resolve o caminho do
+    // cache (canonicalize) recebia o erro 1005, "o volume não contém um
+    // sistema de arquivos reconhecido" (log do Larp, 22/12/2026). Prefixo
+    // manual do WinFsp (1.2.4) fazia a montagem falhar: não usar.
+    ...(EH_WINDOWS ? ['-o', 'FileSystemName=NTFS'] : []),
+    ...(EH_WINDOWS && rede ? ['--network-mode'] : []),
+    '--log-level=NOTICE',
+    '--no-checksum',
+    `--config=${conf}`,
+  ];
+}
+
 /**
  * O rclone cria uma pasta de cache por montagem (o endereço muda a cada vez), e as antigas nunca eram
  * reaproveitadas: em versões anteriores isso enchia o disco C:. Apaga as pastas antigas que não têm
@@ -128,7 +195,13 @@ class Mounter {
         return this._mountWebdavMac({ letter, port, token, label, caminho });
       }
       if (!this.hasRclone()) throw new Error('O rclone não veio junto nesta versão; não dá para montar a unidade.');
-      return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho });
+      try {
+        return await this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho });
+      } catch (e) {
+        if (!ERRO_FLAG_RCLONE.test(this._ultimoErro || '')) throw e;
+        this.log('rclone recusou flag nova de velocidade; montando do jeito antigo:', this._ultimoErro);
+        return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, legado: true });
+      }
     }
     if (await driveExists(letter)) throw new Error(`A letra ${letter}: já está em uso. Escolha outra.`);
     if (this.hasRclone() && winfspInstalled()) {
@@ -136,66 +209,29 @@ class Mounter {
         return await this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede: true });
       } catch (e) {
         // Modo rede recusado (ex.: 1.2.4 com prefixo manual): monta do jeito
-        // antigo em vez de deixar o usuário sem unidade.
-        this.log('Montagem em modo rede falhou, tentando modo disco:', e.message);
-        return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede: false });
+        // antigo em vez de deixar o usuário sem unidade. Se foi flag nova de
+        // velocidade recusada pelo rclone, a reserva usa as flags da 1.2.7.
+        const legado = ERRO_FLAG_RCLONE.test(this._ultimoErro || '');
+        this.log('Montagem em modo rede falhou, tentando modo disco' + (legado ? ' com flags antigas' : '') + ':', e.message);
+        return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede: false, legado });
       }
     }
     if (!winfspInstalled()) this.log('WinFsp não encontrado — usando modo nativo do Windows (arquivos grandes podem falhar; instale o WinFsp pelo aviso no app).');
     return this._mountNetUse({ letter, port, token, caminho });
   }
 
-  async _mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede }) {
+  async _mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede, legado }) {
     fs.mkdirSync(this.cacheDir, { recursive: true });
     const alvo = EH_WINDOWS ? `${letter}:` : this._pastaMontagem(label, letter);
     if (!EH_WINDOWS) fs.mkdirSync(alvo, { recursive: true });
-    const args = [
-      'mount', ':webdav:', alvo,
-      `--webdav-url=${urlDaUnidade(port, caminho)}`,
-      `--webdav-bearer-token=${token}`,
-      '--webdav-vendor=other',
-      // Padrão: com cache no disco (armazenamento local): cópia rápida, download
-      // guardado no disco e edição direto na unidade. "Envio direto" (opção)
-      // manda para o Telegram sem gravar nada no disco local.
-      ...(comCache ? ['--vfs-cache-mode=full', `--vfs-cache-max-size=${cacheSizeGB || 50}G`, '--vfs-cache-max-age=720h', '--vfs-write-back=5s', '--vfs-read-ahead=128M',
-        // Instalação de programa/jogo: conferência rápida do cache (tamanho+data),
-        // limpeza frequente e nunca encher o disco C: até travar o Windows.
-        '--vfs-fast-fingerprint', '--vfs-cache-poll-interval=10s', '--vfs-cache-min-free-space=1G'] : ['--vfs-cache-mode=off']),
-      '--vfs-read-chunk-size=16M',
-      // Teto de 64M (antes 512M): pedido gigante que falha no meio derrubava a
-      // cópia inteira; em pedaços menores o rclone retoma sem recomeçar do zero.
-      '--vfs-read-chunk-size-limit=64M',
-      '--buffer-size=16M', // escrita/leitura de jogo (Steam) em blocos grandes sem travar
-      // Sem permissão de execução o Windows recusa abrir .exe da unidade
-      // ("não pode acessar o dispositivo, caminho ou arquivo especificado").
-      '--file-perms=0777',
-      '--dir-perms=0777',
-      '--dir-cache-time=10s',
-      '--poll-interval=0',
-      '--timeout=2h',
-      '--contimeout=30s',
-      '--low-level-retries=20',
-      `--transfers=${velocidade === 'maximo' ? 8 : velocidade === 'turbo' ? 4 : 2}`,
-      `--cache-dir=${this.cacheDir}`,
-      ...(process.platform !== 'linux' ? [`--volname=${EH_WINDOWS && rede ? `${String(label || 'TOP-SDD').replace(/\s+/g, '-')}-${letter}` : (label || 'TOP-SDD')}`] : []),
-      // Unidade reconhecida por completo pelo Windows: NTFS + modo rede do
-      // rclone (--network-mode). Sem isso, jogo que resolve o caminho do
-      // cache (canonicalize) recebia o erro 1005, "o volume não contém um
-      // sistema de arquivos reconhecido" (log do Larp, 22/12/2026). Prefixo
-      // manual do WinFsp (1.2.4) fazia a montagem falhar: não usar.
-      ...(EH_WINDOWS ? ['-o', 'FileSystemName=NTFS'] : []),
-      ...(EH_WINDOWS && rede ? ['--network-mode'] : []),
-      '--log-level=NOTICE',
-      '--no-checksum',
-      `--config=${this._emptyConf()}`,
-    ];
+    const args = argsMontagem({ alvo, letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede, legado, cacheDir: this.cacheDir, conf: this._emptyConf() });
     this.log('Montando com rclone em', EH_WINDOWS ? `${letter}:` : alvo, label ? `(${label})` : '', comCache ? '(com cache no disco)' : '(envio direto, sem cache no disco)');
     const proc = spawn(this.rclonePath, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     this.proc = proc;
-    let lastErr = '';
+    let lastErr = ''; this._ultimoErro = '';
     // avisos normais do modo direto (o Windows tenta reservar o tamanho do arquivo antes de copiar)
     const RUIDO = /can't change size without --vfs-cache-mode|is recommended for this remote|symlinks not supported|have no hashes in common/i;
-    const onData = (d) => { for (const s of d.toString().split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) { if (RUIDO.test(s)) continue; lastErr = s; this.log('[rclone]', s); } };
+    const onData = (d) => { for (const s of d.toString().split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) { if (RUIDO.test(s)) continue; lastErr = s; this._ultimoErro = s; this.log('[rclone]', s); } };
     proc.stdout.on('data', onData);
     proc.stderr.on('data', onData);
     let exited = false;
@@ -265,4 +301,4 @@ class Mounter {
   }
 }
 
-module.exports = { Mounter, winfspInstalled, macfuseInstalled, freeLetters, driveExists, limparCacheAntigo, urlDaUnidade, EH_WINDOWS };
+module.exports = { Mounter, winfspInstalled, macfuseInstalled, freeLetters, driveExists, limparCacheAntigo, urlDaUnidade, EH_WINDOWS, argsMontagem, perfilMontagem };

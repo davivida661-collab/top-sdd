@@ -165,5 +165,24 @@ const pedir = (port, method, p, { body, headers } = {}) => new Promise((resolve,
   await tg.disconnect().catch(() => {});
   console.log('OK: perfis de velocidade');
 
+  // ---- 1.2.8: montagem rápida para instalar + pacote enxuto ----
+  const { argsMontagem, perfilMontagem } = require('../src/mount');
+  const baseArgs = { alvo: 'T:', letter: 'T', port: 1234, token: 't', label: 'TOP-SDD', comCache: true, caminho: '/', cacheDir: '/cache', conf: '/cache/rclone-vazio.conf' };
+  const eq = argsMontagem({ ...baseArgs, velocidade: 'equilibrado' });
+  assert.ok(eq.includes('--transfers=4') && eq.includes('--checkers=8') && eq.includes('--vfs-write-back=10s'), 'equilibrado: mais paralelo, write-back paciente');
+  const mx = argsMontagem({ ...baseArgs, velocidade: 'maximo' });
+  assert.ok(mx.includes('--transfers=12') && mx.includes('--checkers=24') && mx.includes('--buffer-size=32M'), 'máximo com teto seguro');
+  const legado = argsMontagem({ ...baseArgs, velocidade: 'turbo', legado: true });
+  assert.ok(legado.includes('--transfers=4') && legado.includes('--vfs-write-back=5s') && !legado.some((a) => a.startsWith('--checkers')), 'reserva = flags da 1.2.7');
+  assert.strictEqual(perfilMontagem('qualquer-coisa').transfers, 4, 'velocidade desconhecida cai no equilibrado');
+  const pkg = require('../package.json');
+  assert.deepStrictEqual(pkg.build.electronLanguages, ['pt-BR', 'pt_BR', 'en-US', 'en'], 'só pt-BR + inglês no instalador');
+  assert.ok(!pkg.build.extraResources, 'sem vendor global para todas as plataformas');
+  assert.deepStrictEqual(pkg.build.win.extraResources[0].filter, ['rclone.exe', 'winfsp.msi', 'LICENSE*']);
+  for (const plat of ['linux', 'mac']) {
+    assert.deepStrictEqual(pkg.build[plat].extraResources[0].filter, ['rclone', 'LICENSE-rclone.txt'], plat + ' sem pacote Windows');
+  }
+  console.log('OK: 1.2.8 montagem rápida e pacote por plataforma');
+
   console.log('\nTODOS OS TESTES TOP-SDD PASSARAM');
 })().catch((e) => { console.error('FALHOU:', e); process.exit(1); });

@@ -1,6 +1,6 @@
 {
   "name": "top-sdd",
-  "version": "1.2.7",
+  "version": "1.2.8",
   "description": "TOP-SDD - use o Telegram como unidades de disco gigantes no Windows, com várias unidades renomeáveis, lixeira, versões, biblioteca e pastas inteligentes",
   "main": "main.js",
   "author": "Davi",
@@ -25,17 +25,11 @@
       "!**/node_modules/bufferutil/prebuilds/**",
       "!**/node_modules/utf-8-validate/prebuilds/**"
     ],
-    "extraResources": [
-      {
-        "from": "vendor",
-        "to": "vendor",
-        "filter": [
-          "rclone.exe",
-          "rclone",
-          "winfsp.msi",
-          "LICENSE*"
-        ]
-      }
+    "electronLanguages": [
+      "pt-BR",
+      "pt_BR",
+      "en-US",
+      "en"
     ],
     "compression": "maximum",
     "npmRebuild": false,
@@ -47,6 +41,17 @@
       "target": [
         "nsis",
         "portable"
+      ],
+      "extraResources": [
+        {
+          "from": "vendor",
+          "to": "vendor",
+          "filter": [
+            "rclone.exe",
+            "winfsp.msi",
+            "LICENSE*"
+          ]
+        }
       ]
     },
     "nsis": {
@@ -68,7 +73,17 @@
         "AppImage"
       ],
       "category": "Utility",
-      "artifactName": "TOP-SDD-${version}-linux.${ext}"
+      "artifactName": "TOP-SDD-${version}-linux.${ext}",
+      "extraResources": [
+        {
+          "from": "vendor",
+          "to": "vendor",
+          "filter": [
+            "rclone",
+            "LICENSE-rclone.txt"
+          ]
+        }
+      ]
     },
     "mac": {
       "icon": "assets/icon.png",
@@ -92,7 +107,17 @@
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "x64ArchFiles": "**/node_modules/{bufferutil,utf-8-validate}/prebuilds/**/*.node",
-      "artifactName": "TOP-SDD-${version}-mac-universal.${ext}"
+      "artifactName": "TOP-SDD-${version}-mac-universal.${ext}",
+      "extraResources": [
+        {
+          "from": "vendor",
+          "to": "vendor",
+          "filter": [
+            "rclone",
+            "LICENSE-rclone.txt"
+          ]
+        }
+      ]
     }
   },
   "dependencies": {
