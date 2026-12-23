@@ -8,7 +8,7 @@ const { TelegramStorage } = require('./telegram');
 const { DriveServer, CAPACIDADE } = require('./webdav');
 const biblioteca = require('./biblioteca');
 const { PASTA_LIXEIRA, PASTA_VERSOES, PASTA_INTELIGENTE } = require('./index-store');
-const { Mounter, winfspInstalled, freeLetters, limparCacheAntigo } = require('./mount');
+const { Mounter, winfspInstalled, freeLetters, limparCacheAntigo, steamElevado } = require('./mount');
 const { lerChaveEmbutida } = require('./chave-api');
 const QRCode = require('qrcode');
 const { importarConversas, mesclarIndices } = require('./sync');
@@ -91,7 +91,11 @@ class Engine {
 
   async refreshLetters() { this._letters = await freeLetters([...this._montadas.values()].map((m) => m.letter)); this._emit(); return this._letters; }
 
-  _emit() { clearTimeout(this._emitT); this._emitT = setTimeout(() => this.onState(this.state()), 100); }
+  _emit() {
+    clearTimeout(this._emitT);
+    steamElevado().then((v) => { if (v !== !!this._steamElevado) { this._steamElevado = v; if (v) this.log('Steam aberta como administrador: ela não enxerga a letra da unidade. Feche a Steam e abra sem administrador para instalar jogos na unidade.'); this._emit(); } }).catch(() => {});
+    this._emitT = setTimeout(() => this.onState(this.state()), 100);
+  }
 
   state() {
     const s = this.index.stats();
@@ -118,6 +122,7 @@ class Engine {
       cifra: this._cifraInfo(),
       freeLetters: this._letters || [],
       winfsp: winfspInstalled(),
+      steamElevado: !!this._steamElevado,
       rclone: this.mounter.hasRclone(),
       stats: s,
       activity: this._atividadeVisivel(),

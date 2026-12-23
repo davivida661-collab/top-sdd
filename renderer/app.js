@@ -102,6 +102,7 @@ function render(s) {
   $('nLixeira').textContent = (s.stats.lixeira?.files || 0).toLocaleString('pt-BR');
   $('nVersoes').textContent = (s.stats.versoes?.files || 0).toLocaleString('pt-BR');
   $('avisoWinfsp').classList.toggle('oculto', s.winfsp);
+  $('avisoSteamAdmin').classList.toggle('oculto', !s.steamElevado);
   if (s.channel) $('nomeCanal').textContent = s.channel.title;
   const mi = s.miniaturas;
   $('infoMiniaturas').textContent = !mi || !mi.ligado ? 'Desligado.' : !s.mounted ? 'Começa quando a unidade estiver montada.'

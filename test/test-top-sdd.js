@@ -211,7 +211,16 @@ const pedir = (port, method, p, { body, headers } = {}) => new Promise((resolve,
   const mx = argsMontagem({ ...baseArgs, velocidade: 'maximo' });
   assert.ok(mx.includes('--transfers=12') && mx.includes('--checkers=32') && mx.includes('--buffer-size=32M'), 'máximo com teto seguro');
   const legado = argsMontagem({ ...baseArgs, velocidade: 'turbo', legado: true });
-  assert.ok(legado.includes('--transfers=8') && legado.includes('--checkers=24') && legado.includes('--vfs-write-back=60s') && legado.includes('--dir-cache-time=15m') && legado.includes('--attr-timeout=60s') && !legado.includes('--umask=000'), 'reserva = flags exatas da 1.2.9');
+  assert.ok(legado.includes('--transfers=8') && legado.includes('--checkers=24') && legado.includes('--vfs-write-back=5s') && legado.includes('--dir-cache-time=15m') && legado.includes('--attr-timeout=60s') && !legado.includes('--umask=000'), 'reserva = flags exatas da 1.3.0');
+  // ---- 1.3.1: ACL de verdade no Windows + Steam como administrador ----
+  const win = argsMontagem({ ...baseArgs, velocidade: 'equilibrado', rede: true, ehWindows: true });
+  assert.ok(win.includes('FileSecurity=D:P(A;;FA;;;WD)'), '1.3.1: controle total para Todos (inclui SYSTEM/admin da Steam)');
+  const winLegado = argsMontagem({ ...baseArgs, velocidade: 'equilibrado', rede: false, ehWindows: true, legado: true });
+  assert.ok(!winLegado.some((a) => a.startsWith('FileSecurity=')), 'reserva 1.3.0 sem FileSecurity (WinFsp antigo não perde a unidade)');
+  const { interpretarSteamElevado } = require('../src/mount');
+  assert.strictEqual(interpretarSteamElevado('ELEVADO\r\n'), true);
+  assert.strictEqual(interpretarSteamElevado(''), false);
+  console.log('OK: 1.3.1 Steam privilégios (FileSecurity + aviso Steam admin)');
   // ---- 1.2.9: Steam sem enxurrada de listagem nem download de 16M por arquivo pequeno ----
   assert.ok(eq.includes('--dir-cache-time=5m') && eq.includes('--attr-timeout=30s') && eq.includes('--vfs-read-chunk-size=1M') && eq.includes('--vfs-cache-poll-interval=1m'), 'equilibrado: cache de pasta/atributo em minutos, leitura pequena');
   assert.ok(mx.includes('--dir-cache-time=30m') && mx.includes('--vfs-write-back=10s') && mx.includes('--vfs-read-chunk-size=4M'), 'máximo: dir-cache longo, write-back curto');

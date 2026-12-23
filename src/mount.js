@@ -93,12 +93,12 @@ const PERFIS_MONTAGEM = {
   turbo: { transfers: 8, checkers: 24, buffer: '32M', writeBack: '5s', readAhead: '256M', dirCache: '15m', attrTimeout: '60s', readChunk: '2M', pollCache: '1m' },
   maximo: { transfers: 12, checkers: 32, buffer: '32M', writeBack: '10s', readAhead: '256M', dirCache: '30m', attrTimeout: '60s', readChunk: '4M', pollCache: '1m' },
 };
-// Invocação da 1.2.9, guardada como reserva: se o rclone embutido recusar
-// alguma flag nova, monta do jeito que já funcionava em vez de deixar sem unidade.
+// Invocação da 1.3.0, guardada como reserva: se o rclone/WinFsp recusar
+// alguma flag nova da 1.3.1, monta do jeito da 1.3.0 em vez de deixar sem unidade.
 const PERFIS_LEGADO = {
-  equilibrado: { transfers: 4, checkers: 16, buffer: '16M', writeBack: '30s', readAhead: '128M', dirCache: '5m', attrTimeout: '30s', readChunk: '1M', pollCache: '1m' },
-  turbo: { transfers: 8, checkers: 24, buffer: '32M', writeBack: '60s', readAhead: '256M', dirCache: '15m', attrTimeout: '60s', readChunk: '2M', pollCache: '1m' },
-  maximo: { transfers: 12, checkers: 32, buffer: '32M', writeBack: '120s', readAhead: '256M', dirCache: '30m', attrTimeout: '60s', readChunk: '4M', pollCache: '1m' },
+  equilibrado: { transfers: 4, checkers: 16, buffer: '16M', writeBack: '5s', readAhead: '128M', dirCache: '5m', attrTimeout: '30s', readChunk: '1M', pollCache: '1m' },
+  turbo: { transfers: 8, checkers: 24, buffer: '32M', writeBack: '5s', readAhead: '256M', dirCache: '15m', attrTimeout: '60s', readChunk: '2M', pollCache: '1m' },
+  maximo: { transfers: 12, checkers: 32, buffer: '32M', writeBack: '10s', readAhead: '256M', dirCache: '30m', attrTimeout: '60s', readChunk: '4M', pollCache: '1m' },
 };
 
 function perfilMontagem(velocidade, legado) {
@@ -109,7 +109,7 @@ function perfilMontagem(velocidade, legado) {
 const ERRO_FLAG_RCLONE = /unknown flag|unknown shorthand|invalid argument|failed to parse|flag provided but not defined/i;
 
 /** Argumentos do `rclone mount` (função pura, testável sem montar de verdade). */
-function argsMontagem({ alvo, letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede, cacheDir, conf, legado }) {
+function argsMontagem({ alvo, letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede, cacheDir, conf, legado, ehWindows = EH_WINDOWS }) {
   const p = perfilMontagem(velocidade, legado);
   return [
     'mount', ':webdav:', alvo,
@@ -145,14 +145,24 @@ function argsMontagem({ alvo, letter, port, token, label, cacheSizeGB, comCache,
     `--transfers=${p.transfers}`,
     ...(p.checkers ? [`--checkers=${p.checkers}`] : []),
     `--cache-dir=${cacheDir}`,
-    ...(process.platform !== 'linux' ? [`--volname=${EH_WINDOWS && rede ? `${String(label || 'TOP-SDD').replace(/\s+/g, '-')}-${letter}` : (label || 'TOP-SDD')}`] : []),
+    ...(process.platform !== 'linux' ? [`--volname=${ehWindows && rede ? `${String(label || 'TOP-SDD').replace(/\s+/g, '-')}-${letter}` : (label || 'TOP-SDD')}`] : []),
     // Unidade reconhecida por completo pelo Windows: NTFS + modo rede do
     // rclone (--network-mode). Sem isso, jogo que resolve o caminho do
     // cache (canonicalize) recebia o erro 1005, "o volume não contém um
     // sistema de arquivos reconhecido" (log do Larp, 22/12/2026). Prefixo
     // manual do WinFsp (1.2.4) fazia a montagem falhar: não usar.
-    ...(EH_WINDOWS ? ['-o', 'FileSystemName=NTFS'] : []),
-    ...(EH_WINDOWS && rede ? ['--network-mode'] : []),
+    ...(ehWindows ? ['-o', 'FileSystemName=NTFS'] : []),
+    // 1.3.1 (Steam "privilégios ausentes" persistiu na 1.3.0): file-perms
+    // 0777 NÃO vira controle total no Windows — a conversão POSIX->ACL do
+    // WinFsp deixa "Todos" sem apagar/gravar atributos estendidos, e a parte
+    // da Steam que roda como serviço (SYSTEM)/admin é negada ao mover/apagar
+    // em steamapps/downloading. FileSecurity (WinFsp >= 1.9) fixa a ACL de
+    // verdade: controle total (FA) para Todos (WD), incluindo SYSTEM/admin.
+    // --allow-other não existe no Windows. Na reserva (legado=1.3.0) não vai:
+    // WinFsp antigo que recusar a opção cai na montagem anterior, sem perder
+    // a unidade.
+    ...(ehWindows && !legado ? ['-o', 'FileSecurity=D:P(A;;FA;;;WD)'] : []),
+    ...(ehWindows && rede ? ['--network-mode'] : []),
     '--log-level=NOTICE',
     '--no-checksum',
     `--config=${conf}`,
@@ -238,9 +248,8 @@ class Mounter {
         // Modo rede recusado (ex.: 1.2.4 com prefixo manual): monta do jeito
         // antigo em vez de deixar o usuário sem unidade. Se foi flag nova de
         // velocidade recusada pelo rclone, a reserva usa as flags da 1.2.7.
-        const legado = ERRO_FLAG_RCLONE.test(this._ultimoErro || '');
-        this.log('Montagem em modo rede falhou, tentando modo disco' + (legado ? ' com flags antigas' : '') + ':', e.message);
-        return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede: false, legado });
+        this.log('Montagem nova falhou, tentando modo disco do jeito da 1.3.0:', e.message);
+        return this._mountRclone({ letter, port, token, label, cacheSizeGB, comCache, velocidade, caminho, rede: false, legado: true });
       }
     }
     if (!winfspInstalled()) this.log('WinFsp não encontrado — usando modo nativo do Windows (arquivos grandes podem falhar; instale o WinFsp pelo aviso no app).');
@@ -328,4 +337,35 @@ class Mounter {
   }
 }
 
-module.exports = { Mounter, winfspInstalled, macfuseInstalled, freeLetters, driveExists, limparCacheAntigo, urlDaUnidade, EH_WINDOWS, argsMontagem, perfilMontagem };
+/**
+ * A Steam aberta "como administrador" não enxerga a letra de rede montada na
+ * sessão normal do usuário (conexões ligadas do Windows/UAC): ela vê a pasta
+ * da biblioteca mas é negada ao gravar — o mesmo "privilégios ausentes".
+ * Detecta steam.exe elevado (não o serviço steamservice, que é normal) para
+ * o app avisar em português em vez de a Steam falhar calada.
+ * Devolve true/false; fora do Windows ou sem conseguir conferir, false.
+ */
+function interpretarSteamElevado(saida) { return /(^|\n)\s*ELEVADO\s*(\r?\n|$)/.test(String(saida || '')); }
+let _steamElevadoCache = { em: 0, valor: false };
+let _steamElevadoPromise = null;
+function steamElevado() {
+  if (!EH_WINDOWS) return Promise.resolve(false);
+  if (Date.now() - _steamElevadoCache.em < 30000) return Promise.resolve(_steamElevadoCache.valor);
+  const script = [
+    "$ErrorActionPreference='SilentlyContinue'",
+    'Add-Type -TypeDefinition "using System;using System.Runtime.InteropServices;public static class Tok{[DllImport(\"advapi32.dll\",SetLastError=true)]public static extern bool OpenProcessToken(IntPtr h,uint a,out IntPtr t);[DllImport(\"advapi32.dll\",SetLastError=true)]public static extern bool GetTokenInformation(IntPtr t,int c,IntPtr i,uint l,out uint r);[DllImport(\"kernel32.dll\")]public static extern bool CloseHandle(IntPtr h);}"',
+    "foreach($p in Get-Process steam){$t=[IntPtr]::Zero;if([Tok]::OpenProcessToken($p.Handle,8,[ref]$t)){$buf=[Runtime.InteropServices.Marshal]::AllocHGlobal(4);$len=0;[void][Tok]::GetTokenInformation($t,20,$buf,4,[ref]$len);$e=[Runtime.InteropServices.Marshal]::ReadInt32($buf);[Runtime.InteropServices.Marshal]::FreeHGlobal($buf);[void][Tok]::CloseHandle($t);if($e -ne 0){'ELEVADO';break}}}",
+  ].join(';');
+  if (_steamElevadoPromise) return _steamElevadoPromise;
+  _steamElevadoPromise = new Promise((resolve) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 8000 }, (err, stdout) => {
+      const valor = !err && interpretarSteamElevado(stdout);
+      _steamElevadoCache = { em: Date.now(), valor };
+      _steamElevadoPromise = null;
+      resolve(valor);
+    });
+  });
+  return _steamElevadoPromise;
+}
+
+module.exports = { Mounter, winfspInstalled, macfuseInstalled, freeLetters, driveExists, limparCacheAntigo, urlDaUnidade, EH_WINDOWS, argsMontagem, perfilMontagem, steamElevado, interpretarSteamElevado };
