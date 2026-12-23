@@ -169,11 +169,15 @@ const pedir = (port, method, p, { body, headers } = {}) => new Promise((resolve,
   const { argsMontagem, perfilMontagem } = require('../src/mount');
   const baseArgs = { alvo: 'T:', letter: 'T', port: 1234, token: 't', label: 'TOP-SDD', comCache: true, caminho: '/', cacheDir: '/cache', conf: '/cache/rclone-vazio.conf' };
   const eq = argsMontagem({ ...baseArgs, velocidade: 'equilibrado' });
-  assert.ok(eq.includes('--transfers=4') && eq.includes('--checkers=8') && eq.includes('--vfs-write-back=10s'), 'equilibrado: mais paralelo, write-back paciente');
+  assert.ok(eq.includes('--transfers=4') && eq.includes('--checkers=16') && eq.includes('--vfs-write-back=30s'), 'equilibrado: mais paralelo, write-back paciente');
   const mx = argsMontagem({ ...baseArgs, velocidade: 'maximo' });
-  assert.ok(mx.includes('--transfers=12') && mx.includes('--checkers=24') && mx.includes('--buffer-size=32M'), 'máximo com teto seguro');
+  assert.ok(mx.includes('--transfers=12') && mx.includes('--checkers=32') && mx.includes('--buffer-size=32M'), 'máximo com teto seguro');
   const legado = argsMontagem({ ...baseArgs, velocidade: 'turbo', legado: true });
-  assert.ok(legado.includes('--transfers=4') && legado.includes('--vfs-write-back=5s') && !legado.some((a) => a.startsWith('--checkers')), 'reserva = flags da 1.2.7');
+  assert.ok(legado.includes('--transfers=8') && legado.includes('--checkers=16') && legado.includes('--vfs-write-back=10s') && legado.includes('--dir-cache-time=10s') && !legado.some((a) => a.startsWith('--attr-timeout')), 'reserva = flags da 1.2.8');
+  // ---- 1.2.9: Steam sem enxurrada de listagem nem download de 16M por arquivo pequeno ----
+  assert.ok(eq.includes('--dir-cache-time=5m') && eq.includes('--attr-timeout=30s') && eq.includes('--vfs-read-chunk-size=1M') && eq.includes('--vfs-cache-poll-interval=1m'), 'equilibrado: cache de pasta/atributo em minutos, leitura pequena');
+  assert.ok(mx.includes('--dir-cache-time=30m') && mx.includes('--vfs-write-back=120s') && mx.includes('--vfs-read-chunk-size=4M'), 'máximo: instalação junta regravações');
+  console.log('OK: 1.2.9 Steam na unidade');
   assert.strictEqual(perfilMontagem('qualquer-coisa').transfers, 4, 'velocidade desconhecida cai no equilibrado');
   const pkg = require('../package.json');
   assert.deepStrictEqual(pkg.build.electronLanguages, ['pt-BR', 'pt_BR', 'en-US', 'en'], 'só pt-BR + inglês no instalador');

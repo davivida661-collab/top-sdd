@@ -70,18 +70,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // instalação andam juntos; write-back mais paciente = a Steam grava no cache
 // local sem o envio reiniciar no meio. Tetos conservadores para não estourar
 // memória (buffer é por arquivo aberto) nem provocar espera do Telegram.
+// 1.2.9 (Steam lenta na 1.2.8): o gargalo não era só paralelismo.
+// - dir-cache de 10s + attr de 1s: a Steam confere milhares de arquivos e o
+//   cache vencia o tempo todo, virando uma enxurrada de listagens/stats.
+//   Agora minutos (escrita local pela própria unidade atualiza o cache;
+//   mudança vinda de outro PC pode demorar esse tempo para aparecer).
+// - read-chunk inicial de 16M: ler um arquivo pequeno do jogo baixava 16M
+//   do Telegram. Começa em 1M-4M e dobra até 64M em leitura contínua.
+// - write-back mais paciente: a Steam regrava o mesmo arquivo várias vezes
+//   instalando/atualizando; esperar mais junta as regravações num envio só
+//   (a leitura de volta sai do cache local). O arquivo sujo fica no cache
+//   em disco e sobe na próxima abertura se o PC desligar no meio.
 const PERFIS_MONTAGEM = {
-  equilibrado: { transfers: 4, checkers: 8, buffer: '16M', writeBack: '10s', readAhead: '128M' },
-  turbo: { transfers: 8, checkers: 16, buffer: '32M', writeBack: '10s', readAhead: '256M' },
-  maximo: { transfers: 12, checkers: 24, buffer: '32M', writeBack: '15s', readAhead: '256M' },
+  equilibrado: { transfers: 4, checkers: 16, buffer: '16M', writeBack: '30s', readAhead: '128M', dirCache: '5m', attrTimeout: '30s', readChunk: '1M', pollCache: '1m' },
+  turbo: { transfers: 8, checkers: 24, buffer: '32M', writeBack: '60s', readAhead: '256M', dirCache: '15m', attrTimeout: '60s', readChunk: '2M', pollCache: '1m' },
+  maximo: { transfers: 12, checkers: 32, buffer: '32M', writeBack: '120s', readAhead: '256M', dirCache: '30m', attrTimeout: '60s', readChunk: '4M', pollCache: '1m' },
 };
-// Invocação da 1.2.7, guardada como reserva: se o rclone embutido recusar
-// alguma flag nova, monta do jeito antigo em vez de deixar sem unidade.
-const PERFIL_LEGADO = { transfers: null, checkers: null, buffer: '16M', writeBack: '5s', readAhead: '128M' };
+// Invocação da 1.2.8, guardada como reserva: se o rclone embutido recusar
+// alguma flag nova, monta do jeito que já funcionava em vez de deixar sem unidade.
+const PERFIS_LEGADO = {
+  equilibrado: { transfers: 4, checkers: 8, buffer: '16M', writeBack: '10s', readAhead: '128M', dirCache: '10s', attrTimeout: null, readChunk: '16M', pollCache: '10s' },
+  turbo: { transfers: 8, checkers: 16, buffer: '32M', writeBack: '10s', readAhead: '256M', dirCache: '10s', attrTimeout: null, readChunk: '16M', pollCache: '10s' },
+  maximo: { transfers: 12, checkers: 24, buffer: '32M', writeBack: '15s', readAhead: '256M', dirCache: '10s', attrTimeout: null, readChunk: '16M', pollCache: '10s' },
+};
 
 function perfilMontagem(velocidade, legado) {
-  if (legado) return { ...PERFIL_LEGADO, transfers: velocidade === 'maximo' ? 8 : velocidade === 'turbo' ? 4 : 2 };
-  return PERFIS_MONTAGEM[velocidade] || PERFIS_MONTAGEM.equilibrado;
+  const tabela = legado ? PERFIS_LEGADO : PERFIS_MONTAGEM;
+  return tabela[velocidade] || tabela.equilibrado;
 }
 
 const ERRO_FLAG_RCLONE = /unknown flag|unknown shorthand|invalid argument|failed to parse|flag provided but not defined/i;
@@ -100,8 +115,8 @@ function argsMontagem({ alvo, letter, port, token, label, cacheSizeGB, comCache,
     ...(comCache ? ['--vfs-cache-mode=full', `--vfs-cache-max-size=${cacheSizeGB || 50}G`, '--vfs-cache-max-age=720h', `--vfs-write-back=${p.writeBack}`, `--vfs-read-ahead=${p.readAhead}`,
       // Instalação de programa/jogo: conferência rápida do cache (tamanho+data),
       // limpeza frequente e nunca encher o disco C: até travar o Windows.
-      '--vfs-fast-fingerprint', '--vfs-cache-poll-interval=10s', '--vfs-cache-min-free-space=1G'] : ['--vfs-cache-mode=off']),
-    '--vfs-read-chunk-size=16M',
+      '--vfs-fast-fingerprint', `--vfs-cache-poll-interval=${p.pollCache}`, '--vfs-cache-min-free-space=1G'] : ['--vfs-cache-mode=off']),
+    `--vfs-read-chunk-size=${p.readChunk}`,
     // Teto de 64M (antes 512M): pedido gigante que falha no meio derrubava a
     // cópia inteira; em pedaços menores o rclone retoma sem recomeçar do zero.
     '--vfs-read-chunk-size-limit=64M',
@@ -110,7 +125,8 @@ function argsMontagem({ alvo, letter, port, token, label, cacheSizeGB, comCache,
     // ("não pode acessar o dispositivo, caminho ou arquivo especificado").
     '--file-perms=0777',
     '--dir-perms=0777',
-    '--dir-cache-time=10s',
+    `--dir-cache-time=${p.dirCache}`,
+    ...(p.attrTimeout ? [`--attr-timeout=${p.attrTimeout}`] : []),
     '--poll-interval=0',
     '--timeout=2h',
     '--contimeout=30s',

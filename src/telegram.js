@@ -540,10 +540,10 @@ class TelegramStorage {
    */
   preaquecer(arquivos) {
     if (!this.previas) return;
-    const RE = /\.(jpe?g|png|gif|webp|bmp|heic|tiff?|mp4|mkv|mov|avi|wmv|webm|m4v|3gp|mp3|m4a|flac|wav|ogg|opus|pdf|docx?|xlsx?|pptx?|exe|dll|epub|psd|zip|apk)$/i;
+    const RE = /\.(jpe?g|png|gif|webp|bmp|heic|tiff?|mp4|mkv|mov|avi|wmv|webm|m4v|3gp|mp3|m4a|flac|wav|ogg|opus|pdf|docx?|xlsx?|pptx?|epub|psd|zip|apk)$/i;
     const FIM = /\.(mp4|mov|m4v|3gp|mkv|webm|avi|pdf|docx|xlsx|pptx|epub|zip|apk)$/i; // índice/sumário no fim do arquivo
     const novos = [];
-    for (const f of arquivos.slice(0, 1000)) {
+    for (const f of arquivos.slice(0, 100)) {
       if (!RE.test(f.path) || !f.parts || !f.parts.length) continue;
       const pts = [{ part: f.parts[0], o: 0 }];
       const ult = f.parts[f.parts.length - 1];

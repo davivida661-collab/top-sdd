@@ -574,7 +574,12 @@ class Engine {
       index: this.index, storage: this.tg, token: this.token, log: this.log, onActivity: () => this._emit(),
       partSize: Math.round(this._parteGB() * 1024 * 1024 * 1024),
       lixeira: this.config.lixeira !== false, versoes: this.config.versoes !== false,
-      ganchos: { nomeRaiz: () => metaUnidades(this.index).principalNome, ehRaizUnidade: (p) => this._ehRaizUnidade(p), chaveCifra: () => (this.config.cifrar && this.tg && this.tg.chave) || null, podeAbrirCifrado: () => !!(this.tg && this.tg.chave), canalPara: (p) => pa.canalPara(p), aoCriarPasta: (p) => pa.aoCriarPasta(p), aoMover: (a, b, c) => { pa.aoMover(a, b, c); this._aposMoverPasta(a, b, c); }, antesDeApagar: (p) => pa.antesDeApagar(p), aoListar: (arqs) => { if (this.tg) this.tg.preaquecer(arqs); this.miniaturas.priorizar(arqs); } },
+      ganchos: { nomeRaiz: () => metaUnidades(this.index).principalNome, ehRaizUnidade: (p) => this._ehRaizUnidade(p), chaveCifra: () => (this.config.cifrar && this.tg && this.tg.chave) || null, podeAbrirCifrado: () => !!(this.tg && this.tg.chave), canalPara: (p) => pa.canalPara(p), aoCriarPasta: (p) => pa.aoCriarPasta(p), aoMover: (a, b, c) => { pa.aoMover(a, b, c); this._aposMoverPasta(a, b, c); }, antesDeApagar: (p) => pa.antesDeApagar(p), aoListar: (arqs) => {
+          // Instalando/baixando (Steam): prévia e miniatura esperam, para não
+          // disputar a internet com o jogo. Voltam na próxima listagem calma.
+          if (this.server && this.server.active.size) return;
+          if (this.tg) this.tg.preaquecer(arqs); this.miniaturas.priorizar(arqs);
+        } },
     });
     await this.server.listen(0);
     this.log('Servidor local pronto na porta', this.server.port);
